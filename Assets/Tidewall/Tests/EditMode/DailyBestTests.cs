@@ -52,5 +52,39 @@ namespace Tidewall.Rules.Tests
             Assert.That(best.Initials, Is.EqualTo("CCC"));
             Assert.That(best.Score, Is.EqualTo(10));
         }
+
+        [Test]
+        public void BeatsTheFirstScoreOfTheDay()
+        {
+            Assert.That(new DailyBest().Beats(Today, 1), Is.True);
+        }
+
+        [Test]
+        public void BeatsAHigherScore()
+        {
+            var best = new DailyBest().Record(Today, "AAA", 150);
+            Assert.That(best.Beats(Today, 151), Is.True);
+        }
+
+        [Test]
+        public void DoesNotBeatATie()
+        {
+            var best = new DailyBest().Record(Today, "AAA", 150);
+            Assert.That(best.Beats(Today, 150), Is.False);
+        }
+
+        [Test]
+        public void DoesNotBeatZero()
+        {
+            var best = new DailyBest().Record(Today, "AAA", 150);
+            Assert.That(best.Beats(Today, 0), Is.False);
+        }
+
+        [Test]
+        public void BeatsAnythingOnANewDay()
+        {
+            var best = new DailyBest().Record(Today, "AAA", 150);
+            Assert.That(best.Beats(Tomorrow, 10), Is.True);
+        }
     }
 }

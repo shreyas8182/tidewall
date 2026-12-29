@@ -60,3 +60,9 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Rider's solution-wide analysis was opened before this task and showed no problems.
 - Reviewed and checked outside Rider: tests 43 of 43, and a web build where old scores loaded, the empty line showed, and a saved score became the champion.
 - Found in review: a day's best score that misses a full top ten is never asked for initials. Next task: `Docs/air-prompts/03-champion-outside-top-ten.md`.
+
+## 29 December 2026: champion outside the top ten, built in JetBrains Rider
+
+- Second task run in Rider's Claude Code session, from `Docs/air-prompts/03-champion-outside-top-ten.md`.
+- Built in Rider: `DailyBest.Beats` with 5 tests, asking for initials when a score beats today's best but misses the top ten, and the matching text on the results screen.
+- Reviewed outside Rider. No changes were needed.

@@ -125,7 +125,7 @@ namespace Tidewall.Game
             hud.CloseScreen();
         }
 
-        private void ShowResults(int rank, bool ask)
+        private void ShowResults(int rank, bool ask, bool champion = false)
         {
             state = State.Results;
             left = ResultsIdle;
@@ -133,11 +133,12 @@ namespace Tidewall.Game
             UnityEngine.Cursor.visible = true;
             hud.ShowRound(false);
             sfx.Music(0);
-            hud.Results(round, scores, rank, initials, ask ? name =>
+            hud.Results(round, scores, rank, champion, initials, ask ? name =>
             {
                 initials = Leaderboard.Clean(name);
                 sfx.Play(Sound.Gold);
-                ShowResults(scores.Add(initials, round.Scoring.Score), false);
+                var newRank = scores.Add(initials, round.Scoring.Score);
+                ShowResults(newRank, false, newRank == 0);
             } : (System.Action<string>)null, Restart, ShowTitle);
         }
 
@@ -168,7 +169,7 @@ namespace Tidewall.Game
                     break;
                 case State.Play: Play(dt); break;
                 case State.Ending:
-                    if ((left -= dt) <= 0) ShowResults(0, scores.Qualifies(round.Scoring.Score));
+                    if ((left -= dt) <= 0) ShowResults(0, scores.Qualifies(round.Scoring.Score) || scores.DailyBeats(round.Scoring.Score));
                     break;
                 case State.Results:
                     hud.TypeInitials(Keyboard.current);

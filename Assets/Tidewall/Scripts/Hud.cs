@@ -456,12 +456,12 @@ namespace Tidewall.Game
             }
         }
 
-        public void Results(Round r, Leaderboard board, int rank, string initials, Action<string> save, Action again, Action title)
+        public void Results(Round r, Leaderboard board, int rank, bool champion, string initials, Action<string> save, Action again, Action title)
         {
             var card = Add(Open("fill", "center", "dim"), "card", "results");
             var left = Add(card, "results-left");
             var s = r.Scoring;
-            Text(left, rank == 1 ? "New high score" : rank > 1 ? $"You placed number {rank}" : r.Survived ? "You held the wall" : "Splatted out", "heading");
+            Text(left, rank == 1 ? "New high score" : rank > 1 ? $"You placed number {rank}" : champion ? "Today's champion" : r.Survived ? "You held the wall" : "Splatted out", "heading");
             var grade = Rank.Of(r);
             var top = Add(left, "score-row");
             Text(top, Points(s.Score), "final");
@@ -488,7 +488,7 @@ namespace Tidewall.Game
             }
             if (save != null)
             {
-                Text(left, "You made the board. Enter your initials", "body", "ask");
+                Text(left, board.DailyBeats(s.Score) ? "You are today's champion. Enter your initials" : "You made the board. Enter your initials", "body", "ask");
                 var row = Add(left, "row");
                 var field = new TextField { maxLength = 3, value = initials };
                 field.AddToClassList("initials");

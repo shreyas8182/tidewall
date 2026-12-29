@@ -40,22 +40,29 @@ namespace Tidewall.Game
 
         public bool Qualifies(int score) => score > 0 && (saved.entries.Count < Size || score > saved.entries[saved.entries.Count - 1].score);
 
-        /// <summary>Returns the rank from 1, or 0 if the score did not make the board.</summary>
+        /// <summary>True when this score would become today's new champion.</summary>
+        public bool DailyBeats(int score) => daily.Beats(DateTime.Now.Date, score);
+
+        /// <summary>Saves a score that reaches the top ten, beats today's champion, or both. Returns the top-ten rank from 1, or 0 if it did not make the board.</summary>
         public int Add(string initials, int score)
         {
-            if (!Qualifies(score)) return 0;
             var clean = Clean(initials);
-            var at = saved.entries.FindIndex(e => score > e.score);
-            if (at < 0) at = saved.entries.Count;
-            saved.entries.Insert(at, new Entry { initials = clean, score = score });
-            if (saved.entries.Count > Size) saved.entries.RemoveRange(Size, saved.entries.Count - Size);
+            var rank = 0;
+            if (Qualifies(score))
+            {
+                var at = saved.entries.FindIndex(e => score > e.score);
+                if (at < 0) at = saved.entries.Count;
+                saved.entries.Insert(at, new Entry { initials = clean, score = score });
+                if (saved.entries.Count > Size) saved.entries.RemoveRange(Size, saved.entries.Count - Size);
+                rank = at + 1;
+            }
             daily = daily.Record(DateTime.Now.Date, clean, score);
             saved.dailyDate = daily.Date.ToString(DateFormat, CultureInfo.InvariantCulture);
             saved.dailyInitials = daily.Initials;
             saved.dailyScore = daily.Score;
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(saved));
             PlayerPrefs.Save();
-            return at + 1;
+            return rank;
         }
 
         public static string Clean(string text) => new string((text ?? "").ToUpperInvariant().Where(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9').Take(3).ToArray());
