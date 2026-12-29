@@ -126,6 +126,7 @@ namespace Tidewall.Game
         {
             state = State.Results;
             left = ResultsIdle;
+            hud.ResetRound();
             UnityEngine.Cursor.visible = true;
             hud.ShowRound(false);
             sfx.Music(0);

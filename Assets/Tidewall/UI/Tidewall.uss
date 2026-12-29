@@ -54,7 +54,7 @@
 .soft { color: rgb(244, 241, 234); background-color: rgba(8, 26, 33, 0.82); }
 .soft:hover, .soft:focus { background-color: rgb(29, 66, 79); }
 
-.board { width: 300px; padding: 18px 22px 20px 22px; border-radius: 10px; background-color: rgba(8, 26, 33, 0.82); }
+.board { width: 300px; padding: 18px 22px 20px 22px; border-radius: 10px; background-color: rgba(8, 26, 33, 0.92); }
 .heading { font-size: 31px; margin-bottom: 8px; }
 .board-row { flex-direction: row; padding: 2px 8px 3px 8px; border-radius: 5px; }
 .board-row.none { opacity: 0.4; }
@@ -62,11 +62,13 @@
 .board-rank { width: 34px; }
 .board-name { flex-grow: 1; }
 
-.card { width: 860px; padding: 26px 34px 30px 34px; border-radius: 12px; background-color: rgba(8, 26, 33, 0.94); }
+.card { width: 860px; padding: 26px 34px 30px 34px; border-radius: 12px; background-color: rgba(8, 26, 33, 0.985); }
 .card .primary, .card .soft { align-self: flex-start; }
 .card.small { width: 330px; }
 .card.small .primary, .card.small .soft { align-self: stretch; margin: 6px 0 0 0; }
-.card .board { background-color: rgba(255, 255, 255, 0.06); }
+.card .board { background-color: rgb(17, 43, 53); }
+.card .soft { background-color: rgb(29, 66, 79); }
+.card .soft:hover, .card .soft:focus { background-color: rgb(43, 92, 108); }
 .steps { flex-direction: row; margin: 4px 0 18px 0; }
 .step { flex-grow: 1; flex-basis: 0; margin-right: 24px; }
 .step-title { font-size: 24px; margin-bottom: 4px; color: rgb(94, 226, 233); }
