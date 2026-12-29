@@ -23,6 +23,16 @@ namespace Tidewall.Editor
                 return new Color(1, Mathf.Lerp(0.72f, 1, a), Mathf.Lerp(0.45f, 1, a * a), a);
             });
             Save("soft", 64, 64, (x, y) => new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1 - Mathf.Sqrt((x - 32) * (x - 32) + (y - 32) * (y - 32)) / 32), 1.5f)));
+            // A knot of smoke or flame: lumpy at the edge, with lit tops and dark folds.
+            Save("billow", 256, 256, (x, y) =>
+            {
+                float Lumps(float a, float b) { float s = 0, g = 0.5f; for (var o = 0; o < 5; o++) { s += g * Mathf.Abs(Mathf.PerlinNoise(a + o * 17, b + o * 9) * 2 - 1); a *= 2.05f; b *= 2.05f; g *= 0.52f; } return s; }
+                float px = (x - 128) / 128, py = (y - 128) / 128, r = Mathf.Sqrt(px * px + py * py);
+                float fold = Lumps(x * 0.016f + 3, y * 0.016f + 8), above = Lumps(x * 0.016f + 3, (y + 7) * 0.016f + 8);
+                var a = Mathf.SmoothStep(0, 1, Mathf.Clamp01((0.98f - r - fold * 0.75f) * 2.6f));
+                var light = Mathf.Clamp01(0.62f + (above - fold) * 1.9f + fold * 0.55f + py * 0.12f);
+                return new Color(light, light, light, a);
+            });
             Save("drop", 64, 64, (x, y) =>
             {
                 float px = (x - 32) / 30, py = (y - 32) / 30, r = Mathf.Sqrt(px * px + py * py);

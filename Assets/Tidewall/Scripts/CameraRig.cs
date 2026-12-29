@@ -8,7 +8,7 @@ namespace Tidewall.Game
     {
         private const float LookYaw = 0.1f, LookPitch = 0.05f, ThirdYaw = 0.2f, ThirdPitch = 0.09f;
         private static readonly Vector3 DuckEye = new Vector3(0, 1.19f, -0.6f), PeekEye = new Vector3(0, 1.52f, -0.5f),
-            ThirdDuck = new Vector3(0.95f, 1.5f, -2.35f), ThirdPeek = new Vector3(0.62f, 1.8f, -1.75f), Chase = new Vector3(0.5f, 1.75f, -2.9f);
+            ThirdDuck = new Vector3(0.95f, 1.5f, -2.35f), ThirdPeek = new Vector3(0.62f, 1.8f, -1.75f), Chase = new Vector3(0.1f, 1.42f, -3.0f);
 
         public Camera View { get; private set; }
         public bool Third { get; set; }
@@ -40,7 +40,7 @@ namespace Tidewall.Game
         private float Fov(float up, float b, float running)
         {
             // On narrow screens, widen the view so all the rivals stay in frame.
-            var fov = Mathf.Lerp(Mathf.Lerp(50, 46, up), Mathf.Lerp(54, 42, up), b) + running * 8;
+            var fov = Mathf.Lerp(Mathf.Lerp(50, 46, up), Mathf.Lerp(54, 42, up), b) + running * 5;
             var across = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * 1.5f;
             return Mathf.Max(fov, 2 * Mathf.Atan(across / View.aspect) * Mathf.Rad2Deg);
         }
@@ -76,7 +76,7 @@ namespace Tidewall.Game
         public void Shake(float amount) => trauma = Mathf.Min(0.14f, trauma + amount * ShakeScale);
         public void Recoil() => kick = 1;
 
-        /// <summary>Anchor is where the player stands. Run is 0 to 1 while dashing, signed by direction: positive is to the right.</summary>
+        /// <summary>Anchor is where the player stands. Run is 0 to 1 while rolling to new cover, signed by direction: positive is to the right.</summary>
         public void Tick(float dt, float peek, Vector2 aim, float time, Vector3 anchor, float run)
         {
             var direction = peek > lastPeek ? 1 : peek < lastPeek ? -1 : 0;
@@ -109,10 +109,9 @@ namespace Tidewall.Game
             // In cover the view eases back to normal, but only while the mouse is moving, so it is never felt.
             else offset *= Mathf.Exp(-2.5f * (aim - lastAim).magnitude);
             lastAim = aim;
-            // Swing round behind the player for a run, like a camera operator keeping up.
-            var heading = run * 62 * Mathf.Deg2Rad;
+            // Drop low and swing a little towards the new wall, so the roll and the cover in front of it are both in view.
+            var heading = run * 26 * Mathf.Deg2Rad;
             position = Vector3.Lerp(position, Quaternion.Euler(0, heading * Mathf.Rad2Deg, 0) * Chase, running) + anchor;
-            position.y += running * Mathf.Abs(Mathf.Sin(time * 9.5f)) * 0.035f;
             position += new Vector3(trauma * N(71) * 0.6f, trauma * N(83) * 0.6f + Mathf.Sin(time * 1.5f) * 0.003f, 0);
             var tilt = Mathf.Lerp(-0.045f + 0.02f * (1 - up), Mathf.Lerp(-0.035f, -0.07f, up), b) + pitch + offset.y + kick * 0.006f * ShakeScale + trauma * N(67) * 0.4f;
             transform.SetPositionAndRotation(position, Character.Turn(tilt, -yaw - offset.x - heading + trauma * N(59) * 0.4f, trauma * N(47) * 0.5f));

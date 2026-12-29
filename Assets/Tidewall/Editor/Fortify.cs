@@ -34,7 +34,7 @@ namespace Tidewall.Editor
             foreach (var at in World.Barricades) Stack(bags, at, 1.5f, 5, 1);
             // Dress the first wall with sandbags at the far end, clear of the line of fire.
             Stack(bags, new Vector3(-2.75f, 0, 1.25f), 1.3f, 6, 1);
-            Stack(bags, new Vector3(1.72f, 0, 0.72f), 0.62f, 5, 1);
+            Stack(bags, new Vector3(1.52f, 0, 0.72f), 1.1f, 5, 1);
             foreach (var (at, turn, size) in new[]
             {
                 (new Vector3(-10.6f, 0, 4.6f), 20f, 1.15f), (new Vector3(-9.2f, 0, 3.4f), 75f, 1f), (new Vector3(10.9f, 0, 3.9f), -30f, 1.2f), (new Vector3(9.6f, 0, 3.0f), 40f, 1f),

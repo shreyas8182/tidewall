@@ -28,7 +28,7 @@ namespace Tidewall.Rules
 
         private readonly Action<GameEvent> emit;
         private List<GameEvent> events = new List<GameEvent>(), drained = new List<GameEvent>();
-        private bool inFinal;
+        private bool inFinal, due;
         private double mercy;
         private readonly double[] seen = new double[Config.Rivals.Spots + 1];
         private readonly bool[] timed = new bool[Config.Rivals.Spots + 1];
@@ -67,7 +67,8 @@ namespace Tidewall.Rules
             }
             else if (target.Kind == TargetKind.Boss)
             {
-                HitBoss(target.Zone == HitZone.Head ? Config.Boss.HeadDamage : target.Zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, target.Zone);
+                if (target.Zone == HitZone.Tnt && !Boss.FuseLit) HitTnt(1);
+                else HitBoss(target.Zone == HitZone.Head ? Config.Boss.HeadDamage : target.Zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, target.Zone);
                 Scoring.ExtendCombo();
             }
             else if (target.Kind == TargetKind.Boat)
@@ -84,10 +85,11 @@ namespace Tidewall.Rules
         }
 
         /// <summary>A paint grenade burst next to these cover spots. It reaches rivals who are hiding too.</summary>
-        public void Explode(IEnumerable<int> spots, bool boss = false)
+        public void Explode(IEnumerable<int> spots, bool boss = false, bool tnt = false)
         {
             if (Over || Moving) return;
-            if (boss && Boss != null && Boss.Active) HitBoss(Config.Boss.GrenadeDamage, HitZone.Shield);
+            if (tnt && Boss != null && Boss.Active && !Boss.FuseLit) HitTnt(Config.Boss.TntGrenade);
+            else if (boss && Boss != null && Boss.Active) HitBoss(Config.Boss.GrenadeDamage, HitZone.Shield);
             foreach (var spot in spots)
                 if (Director.Rivals[spot] != null && Director.Rivals[spot].State != RivalState.Down) HitRival(spot, HitZone.Body, false, true);
         }
@@ -111,7 +113,8 @@ namespace Tidewall.Rules
             // The clock on screen decides, not the time played, so hits bring the runs forward and the boss always comes after them.
             var clock = Time + TimeLost;
             var phase = SpawnDirector.PhaseIndex(clock);
-            if (phase != Phase)
+            // Wait for a hit to pass first: it takes time off the clock, and could start the move in the same instant.
+            if (phase != Phase && mercy <= 0)
             {
                 Phase = phase;
                 emit(new GameEvent { Type = EventType.PhaseChange, Index = phase });
@@ -120,6 +123,7 @@ namespace Tidewall.Rules
                 Director.Retreat();
                 emit(new GameEvent { Type = EventType.MoveStart, Index = phase });
             }
+            due = phase != Phase; // nobody can land a hit while the move is about to start
             if (!inFinal && TimeLeft <= Config.Timing.FinalPhase)
             {
                 inFinal = true;
@@ -127,6 +131,7 @@ namespace Tidewall.Rules
             }
             if (TimeLeft <= 0)
             {
+                if (Boss != null && Boss.FuseLit) { Boss.Blow(); BlowUp(); } // a lit fuse always counts
                 End(true);
                 return;
             }
@@ -139,8 +144,8 @@ namespace Tidewall.Rules
             }
             // A shot may only be let go when it could not break the peek grace promise.
             mercy = Math.Max(0, mercy - dt);
-            var holdFire = mercy > 0 || Player.WantsPeek && Player.ProtectedByGrace;
-            if (Boss == null && TimeLeft <= Config.Boss.At)
+            var holdFire = due || mercy > 0 || Player.WantsPeek && Player.ProtectedByGrace;
+            if (Boss == null && !due && TimeLeft <= Config.Boss.At)
             {
                 Boss = new Boss(emit);
                 Director.Retreat(); // the pier clears, and one escort comes back
@@ -149,7 +154,10 @@ namespace Tidewall.Rules
             foreach (var spot in Director.Step(dt, clock, Player.Exposed && !holdFire, holdFire, fight ? Config.Boss.Escort : 9, !fight || !Boss.Attacking,
                 Player.Health <= Config.Rivals.HurtAt ? Config.Rivals.HurtScale : 1))
                 if (Struck(spot)) return;
-            if (Boss != null && Boss.Step(dt))
+            var whole = Boss != null && !Boss.Blown;
+            var shot = Boss != null && Boss.Step(dt);
+            if (whole && Boss.Blown) BlowUp();
+            if (shot)
             {
                 emit(new GameEvent { Type = EventType.BossFire, AtPlayer = Player.Exposed && !Player.ProtectedByGrace && mercy <= 0 });
                 if (Struck(-1)) return;
@@ -160,7 +168,7 @@ namespace Tidewall.Rules
         /// <summary>Paint reached the wall. Costs health and time if the player is up. Returns true if that ended the round.</summary>
         private bool Struck(int spot)
         {
-            if (!Player.Exposed || Player.ProtectedByGrace || mercy > 0) return false;
+            if (!Player.Exposed || Player.ProtectedByGrace || due || mercy > 0) return false;
             mercy = Config.Player.Mercy;
             Player.Health--;
             TimeLost += Config.Timing.HitPenalty;
@@ -191,6 +199,25 @@ namespace Tidewall.Rules
             emit(new GameEvent { Type = EventType.BossHit, Zone = zone, Points = points, Health = Boss.Health, Downed = down });
             if (!down) return;
             emit(new GameEvent { Type = EventType.BossDown, Points = Scoring.Flat(Config.Score.BossDown) });
+            Sweep();
+        }
+
+        private void HitTnt(int amount)
+        {
+            var points = Scoring.BossHit(amount, false);
+            var lit = Boss.HitTnt(amount);
+            emit(new GameEvent { Type = EventType.TntHit, Points = points, Index = Boss.Tnt });
+            if (lit) emit(new GameEvent { Type = EventType.FuseLit });
+        }
+
+        private void BlowUp()
+        {
+            emit(new GameEvent { Type = EventType.BossDown, Points = Scoring.Flat(Config.Score.BossBlown), ByTnt = true });
+            Sweep();
+        }
+
+        private void Sweep()
+        {
             // The blast covers whoever is standing up.
             for (var spot = 0; spot < Director.Rivals.Length; spot++)
                 if (Director.Rivals[spot] != null && Director.Rivals[spot].Exposed) HitRival(spot, HitZone.Body, true);

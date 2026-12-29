@@ -18,6 +18,14 @@ namespace Tidewall.Rules
         /// <summary>How long it took to sink, or 0.</summary>
         public double DownAfter { get; private set; }
 
+        /// <summary>Hits left before the TNT's fuse is lit.</summary>
+        public int Tnt { get; private set; } = Config.Boss.TntHits;
+        /// <summary>Seconds until the TNT goes off, once lit.</summary>
+        public double Fuse { get; private set; }
+        public bool FuseLit => Active && Tnt == 0;
+        /// <summary>True once the TNT has blown it apart, rather than its captain being beaten.</summary>
+        public bool Blown { get; private set; }
+
         public bool Active => State != BossState.Down;
         /// <summary>Below this much health it attacks faster.</summary>
         public bool Angry => Health <= Config.Boss.Health * Config.Boss.AngryAt;
@@ -44,6 +52,12 @@ namespace Tidewall.Rules
             var u = Math.Min(1, Age / Config.Boss.ArriveTime);
             var weave = Config.Boss.MiddleX + Config.Boss.Weave * Math.Sin(Math.Max(0, Age - Config.Boss.ArriveTime) * Config.Boss.WeaveRate);
             X = Config.Boss.StartX + (weave - Config.Boss.StartX) * (1 - (1 - u) * (1 - u));
+            if (FuseLit)
+            {
+                Fuse -= dt;
+                if (Fuse <= 0) Blow();
+                return false; // everyone aboard has other things to think about
+            }
             switch (State)
             {
                 case BossState.Arriving:
@@ -77,6 +91,27 @@ namespace Tidewall.Rules
             DownAfter = Age;
             Go(BossState.Down);
             return true;
+        }
+
+        /// <summary>Returns true if this hit lit the fuse.</summary>
+        public bool HitTnt(int amount)
+        {
+            if (!Active || Tnt == 0) return false;
+            Tnt = Math.Max(0, Tnt - amount);
+            if (Tnt > 0) return false;
+            Fuse = Config.Boss.FuseTime;
+            Go(BossState.Waiting);
+            return true;
+        }
+
+        /// <summary>The TNT goes off and takes the whole boat with it.</summary>
+        public void Blow()
+        {
+            if (!Active) return;
+            Blown = true;
+            Health = 0;
+            DownAfter = Age;
+            Go(BossState.Down);
         }
 
         private void Go(BossState state) { State = state; Time = 0; }

@@ -43,7 +43,7 @@ namespace Tidewall.Rules
             public const double Mercy = 1.1;
             public const int Grenades = 2, MaxGrenades = 3, Wipes = 1, WipeHealth = 2;
             public const double WipeTime = 1.2, ThrowInterval = 0.9;
-            /// <summary>Running to the next wall. Nobody can be hit on the way.</summary>
+            /// <summary>Rolling to the next wall. Nobody can be hit on the way.</summary>
             public const double MoveTime = 2.8;
             /// <summary>Health regained by reaching the next wall.</summary>
             public const int RunHealth = 2;
@@ -56,6 +56,9 @@ namespace Tidewall.Rules
             public const int Health = 24, HullDamage = 1, BodyDamage = 2, HeadDamage = 3, GrenadeDamage = 4;
             public const double ArriveTime = 3, StartX = -34, MiddleX = -1.5, Weave = 4.5, WeaveRate = 0.55;
             public const double Charge = 1.5, BurstTime = 1.1, Rest = 1.7, ShotEvery = 0.09;
+            /// <summary>Hits on the TNT to light its fuse, what a grenade counts for, and how long the fuse burns. It ignores the boat's health.</summary>
+            public const int TntHits = 5, TntGrenade = 3;
+            public const double FuseTime = 1.0;
             public const double AngryAt = 0.4, AngryCharge = 1.1, AngryRest = 1.1;
             /// <summary>Rivals on the pier while it is there.</summary>
             public const int Escort = 1;
@@ -63,7 +66,7 @@ namespace Tidewall.Rules
 
         public static class Score
         {
-            public const int Body = 100, Head = 200, Risk = 50, HealthBonus = 100, GoldBoat = 500, FerryFlag = 200, BossDamage = 40, BossDown = 1500;
+            public const int Body = 100, Head = 200, Risk = 50, HealthBonus = 100, GoldBoat = 500, FerryFlag = 200, BossDamage = 40, BossDown = 1500, BossBlown = 1000;
             public const double ComboStep = 0.25, ComboMax = 3;
         }
 

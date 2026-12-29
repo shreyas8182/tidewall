@@ -96,7 +96,7 @@ namespace Tidewall.Editor
                 var importer = (TextureImporter)AssetImporter.GetAtPath(path);
                 var name = Path.GetFileNameWithoutExtension(path);
                 var before = EditorJsonUtility.ToJson(importer);
-                var shape = name.StartsWith("splat") || name == "glint" || name == "soft" || name == "drop";
+                var shape = name.StartsWith("splat") || name == "glint" || name == "soft" || name == "drop" || name == "billow";
                 importer.textureType = name.EndsWith("_nor") ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 importer.sRGBTexture = !(name.EndsWith("_nor") || name.EndsWith("_arm") || name == "waves");
                 importer.maxTextureSize = 1024;
@@ -569,11 +569,17 @@ namespace Tidewall.Editor
             var fittings = Metal("boss_fittings", 0.8f, 0, 0.3f);
             Gunboat.Build(boss.transform, SaveMesh, Metal("boss_steel", 0.9f, 0.35f, 1), fittings, Metal("boss_tanks", 0.6f, 0, 0.8f), Save("boss_stripes", "Tidewall/Lit", m => { m.SetTexture("_BaseMap", Texture("hazard")); m.SetFloat("_Roughness", 0.7f); m.SetFloat("_Grime", 0.8f); }));
             Fortify.Bags(boss.transform, new Vector3(3.4f, 1.5f, -0.75f), 1.6f, 3, SaveMesh, FortLook("bags"));
+            var hull = new List<GameObject>();
+            foreach (Transform t in boss.transform) hull.Add(t.gameObject);
+            boss.wreck = Gunboat.Break(boss.transform, hull, SaveMesh);
+            boss.tnt = Gunboat.Tnt(boss.transform, SaveMesh, FortLook("wood"), Metal("tnt_sticks", 0.75f, 0, 0.25f), fittings);
+            boss.tntBox = Gunboat.TntBox;
             var flag = Model("Boat_ferry_target", boss.transform);
             flag.transform.localPosition = new Vector3(-4.15f, 5.35f, 0);
             flag.transform.localScale = Vector3.one * 0.55f;
             boss.boat.flag = flag.GetComponentInChildren<MeshFilter>();
             BuildWake(boss.transform, 24, 9, -7, 0.8f);
+            boss.whole = hull.Concat(new[] { boss.tnt, flag, boss.transform.Find("Wake").gameObject }).ToArray();
             boss.captain = BuildCharacter("captain", boss.transform);
             boss.captain.transform.localPosition = new Vector3(Gunboat.GunX, Gunboat.GunDeck, -0.05f);
             boss.captain.transform.localRotation = Quaternion.Euler(0, 180, 0);
@@ -656,7 +662,29 @@ namespace Tidewall.Editor
             fx.glint = Paint("glint", "glint", false, true, true);
             fx.drops = Particles("Drops", fx.transform, Paint("drop", "drop", false, false, false), 600, 1, 0);
             fx.puffs = Particles("Puffs", fx.transform, Paint("puff", "soft", false, false, false), 140, 0, 1);
+            fx.flames = Billows("Flames", fx.transform, Paint("flame", "billow", false, true, false), 260, true);
+            fx.fumes = Billows("Fumes", fx.transform, Paint("fume", "billow", false, false, false), 320, false);
+            fx.flames.GetComponent<ParticleSystemRenderer>().sortingFudge = -20; // fire shows through its own smoke
+            fx.flames.GetComponent<ParticleSystemRenderer>().sharedMaterial.SetColor("_Tint", new Color(3.4f, 3.2f, 3.0f, 1));
             return fx;
+        }
+
+        /// <summary>Tumbling, spreading puffs that slow down in the air: hot ones for fire, dark ones for smoke.</summary>
+        private static ParticleSystem Billows(string name, Transform parent, Material material, int max, bool hot)
+        {
+            var p = Particles(name, parent, material, max, hot ? -0.05f : -0.03f, 1);
+            var main = p.main;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
+            var turn = p.rotationOverLifetime; turn.enabled = true; turn.z = new ParticleSystem.MinMaxCurve(-0.7f, 0.7f);
+            var size = p.sizeOverLifetime;
+            size.size = new ParticleSystem.MinMaxCurve(1, hot ? new AnimationCurve(new Keyframe(0, 0.35f), new Keyframe(0.25f, 1), new Keyframe(1, 1.25f)) : new AnimationCurve(new Keyframe(0, 0.45f), new Keyframe(0.3f, 1.15f), new Keyframe(1, 2.1f)));
+            var slow = p.limitVelocityOverLifetime; slow.enabled = true; slow.limit = 100; slow.dampen = 0; slow.drag = hot ? 3.2f : 1.9f;
+            var g = new Gradient();
+            if (hot) g.SetKeys(new[] { new GradientColorKey(new Color(1, 0.86f, 0.55f), 0), new GradientColorKey(new Color(1, 0.47f, 0.12f), 0.3f), new GradientColorKey(new Color(0.62f, 0.12f, 0.02f), 0.75f), new GradientColorKey(new Color(0.2f, 0.03f, 0.01f), 1) },
+                new[] { new GradientAlphaKey(0.9f, 0), new GradientAlphaKey(0.75f, 0.4f), new GradientAlphaKey(0, 1) });
+            else g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.14f), new GradientAlphaKey(0.75f, 0.5f), new GradientAlphaKey(0, 1) });
+            var fade = p.colorOverLifetime; fade.enabled = true; fade.color = g;
+            return p;
         }
 
         private static void White(Mesh mesh)
@@ -695,6 +723,8 @@ namespace Tidewall.Editor
         public static void BuildAndLook() { Build(); AimCheck(); Still(); Lineup(); }
 
         public static void AimAndLook() { AimCheck(); Still(); Lineup(); }
+
+        public static void BuildAndStill() { Build(); Still(); }
 
         public static void BuildAndLineup() { Build(); Lineup(); }
 
@@ -816,7 +846,16 @@ namespace Tidewall.Editor
             }
             Shot("cover", 0, 0, 0, 0, Vector2.zero);
             Shot("aim", 0, 1, 0, 0, new Vector2(-0.3f, 0));
-            Shot("run", 0, 0, 1, 0.1f, Vector2.zero);
+            // Two moments of a roll.
+            foreach (var (name, run, degrees) in new[] { ("roll1", 1f, 60f), ("roll2", 1f, 190f), ("roll3", -1f, 300f) })
+            {
+                foreach (var c in view.rivals) if (c != null) c.gameObject.SetActive(false);
+                var at = World.Base[0] + Vector3.right * run * 2.2f + Vector3.back * 0.45f;
+                for (var i = 0; i < 4; i++) rig.Tick(10, 0, Vector2.zero, 1, at, run);
+                RoundView.RollBody(view.player.transform, at, run, degrees, 1);
+                Show(view.player, new Pose { Tuck = 1, Aim = view.player.transform.TransformPoint(0, 0.7f, 6) });
+                Picture(view, name, 0.1f);
+            }
             Shot("second", 1, 1, 0, 0.28f, Vector2.zero);
             Shot("third", 2, 0, 0, 0.56f, Vector2.zero);
             Shot("last", 2, 1, 0, 1, new Vector2(0.2f, 0));
@@ -827,6 +866,19 @@ namespace Tidewall.Editor
             Shot("boss", 2, 1, 0, 0.8f, new Vector2(0.25f, 0.05f));
             eye.SetPositionAndRotation(new Vector3(-1.5f, 1.6f, 9.5f), Quaternion.Euler(3, 0, 0));
             Picture(view, "gunboat", 0.6f);
+            rig.Third = true;
+            for (var i = 0; i < 4; i++) rig.Tick(10, 1, new Vector2(0.15f, 0.05f), 1, World.Base[2], 0);
+            // The same boat a moment after the TNT goes, and as it sinks. The fire only shows in the running game.
+            view.boss.wreck.transform.SetParent(view.boss.transform, false);
+            foreach (var part in view.boss.whole) part.SetActive(false);
+            view.boss.captain.gameObject.SetActive(false);
+            view.boss.wreck.Blow(view.boss.TntCenter);
+            var steps = 0;
+            foreach (var (name, until) in new[] { ("wreck1", 36), ("wreck2", 90), ("wreck3", 300) })
+            {
+                for (; steps < until; steps++) view.boss.wreck.Tick(1 / 60f, null, null, null);
+                Picture(view, name, 0.6f);
+            }
         }
 
         /// <summary>A close look at every body, standing and crouching, to Logs/still-lineup.png and still-back.png.</summary>

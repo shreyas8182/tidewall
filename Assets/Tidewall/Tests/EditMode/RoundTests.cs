@@ -585,6 +585,89 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
+        public void TntBlowsTheBoatApartAfterAFuse()
+        {
+            var round = AtBoss(4);
+            StandUp(round);
+            for (var i = 0; i < Config.Boss.TntHits; i++)
+            {
+                Assert.That(round.Boss.FuseLit, Is.False);
+                Fire(round, ShotTarget.Boss(HitZone.Tnt));
+            }
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health), "the TNT has its own count");
+            Assert.That(round.Boss.FuseLit, Is.True);
+            Assert.That(round.Drain().Count(e => e.Type == EventType.FuseLit), Is.EqualTo(1));
+            round.Player.SetPeek(false);
+            var before = round.Scoring.Score;
+            var events = Run(round, Config.Boss.FuseTime + 0.1);
+            Assert.That(events.Count(e => e.Type == EventType.BossDown && e.ByTnt), Is.EqualTo(1));
+            Assert.That(events.Any(e => e.Type == EventType.BossFire), Is.False, "no more shooting once it is lit");
+            Assert.That(round.Boss.Blown, Is.True);
+            Assert.That(round.Boss.Active, Is.False);
+            Assert.That(round.Scoring.Score - before, Is.GreaterThanOrEqualTo(Config.Score.BossBlown));
+            Assert.That(Run(round, 3).Any(e => e.Type == EventType.BossDown), Is.False);
+        }
+
+        [Test]
+        public void GrenadesCountForMoreOnTheTnt()
+        {
+            var round = AtBoss(4);
+            round.Explode(new int[0], true, true);
+            Assert.That(round.Boss.Tnt, Is.EqualTo(Config.Boss.TntHits - Config.Boss.TntGrenade));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health));
+            round.Explode(new int[0], true, true);
+            Assert.That(round.Boss.FuseLit, Is.True);
+        }
+
+        [Test]
+        public void BeatingTheCaptainStillPaysMoreThanTheTnt()
+        {
+            Assert.That(Config.Score.BossDown, Is.GreaterThan(Config.Score.BossBlown));
+            var round = AtBoss(4);
+            while (round.Boss.Active) round.Explode(new int[0], true);
+            Assert.That(round.Boss.Blown, Is.False);
+        }
+
+        [Test]
+        public void AFuseLitAsTimeRunsOutStillCounts()
+        {
+            var round = AtBoss(4);
+            while (round.TimeLeft > 0.3) round.Step(Dt);
+            round.Drain();
+            round.Explode(new int[0], true, true);
+            round.Explode(new int[0], true, true);
+            var events = Run(round, 0.5);
+            Assert.That(events.Count(e => e.Type == EventType.BossDown && e.ByTnt), Is.EqualTo(1));
+            Assert.That(round.Over && round.Survived, Is.True);
+        }
+
+        [Test]
+        public void AMoveNeverStartsInTheSameMomentAsAHit()
+        {
+            var moves = 0;
+            for (uint seed = 0; seed < 12; seed++)
+            {
+                var round = NewRound(seed);
+                var sinceHit = 9.0;
+                while (round.Stage < 2)
+                {
+                    round.Player.Health = 5;
+                    round.Player.SetPeek(true);
+                    round.Step(Dt);
+                    sinceHit += Dt;
+                    foreach (var e in round.Drain())
+                    {
+                        if (e.Type == EventType.PlayerHit) { Assert.That(round.Moving, Is.False); sinceHit = 0; }
+                        if (e.Type != EventType.MoveStart) continue;
+                        moves++;
+                        Assert.That(sinceHit, Is.GreaterThan(Config.Player.Mercy - 0.05));
+                    }
+                }
+            }
+            Assert.That(moves, Is.EqualTo(24));
+        }
+
+        [Test]
         public void TimesReactionsFromWhenARivalIsInPlainView()
         {
             var round = NewRound(5);

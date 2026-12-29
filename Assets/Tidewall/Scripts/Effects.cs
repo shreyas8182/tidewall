@@ -13,7 +13,7 @@ namespace Tidewall.Game
         public Mesh quad, ball;
         public Material[] splats;
         public Material pellet, glint;
-        public ParticleSystem drops, puffs;
+        public ParticleSystem drops, puffs, flames, fumes;
 
         private sealed class Splat { public Transform Body; public MeshRenderer Renderer; public float Age, Life, Size; }
         private sealed class Pellet { public Transform Body; public MeshRenderer Renderer; public Vector3 From, To; public float Time, Duration, Arc; public Action Done; }
@@ -106,6 +106,8 @@ namespace Tidewall.Game
             flying.Clear();
             drops.Clear();
             puffs.Clear();
+            flames.Clear();
+            fumes.Clear();
             foreach (var g in glints) g.enabled = false;
         }
 
@@ -137,6 +139,34 @@ namespace Tidewall.Game
                     position = at + out_ * spread * 0.4f, velocity = out_ * spread * 1.3f, startColor = tint,
                     startSize = size * UnityEngine.Random.Range(0.6f, 1.3f), startLifetime = UnityEngine.Random.Range(0.6f, 1.5f),
                 }, 1);
+            }
+        }
+
+        /// <summary>One lick of flame. It cools from white to red as it fades.</summary>
+        public void Fire(Vector3 at, Vector3 velocity, float size, float life) =>
+            flames.Emit(new ParticleSystem.EmitParams { position = at, velocity = velocity, startSize = size, startLifetime = life }, 1);
+
+        /// <summary>Thick black smoke that rolls and spreads.</summary>
+        public void Fume(Vector3 at, Vector3 velocity, float size, float life)
+        {
+            var shade = UnityEngine.Random.Range(0.09f, 0.30f);
+            fumes.Emit(new ParticleSystem.EmitParams { position = at, velocity = velocity, startSize = size, startLifetime = life, startColor = new Color(shade * 1.14f, shade, shade * 0.9f, 0.55f) }, 1);
+        }
+
+        /// <summary>A fireball with smoke boiling up behind it.</summary>
+        public void Fireball(Vector3 at, float size)
+        {
+            for (var i = 0; i < 34; i++)
+            {
+                var out_ = UnityEngine.Random.insideUnitSphere;
+                out_.y = Mathf.Abs(out_.y) * 1.2f;
+                Fire(at + out_ * size * 0.5f, out_ * size * 2.6f + Vector3.up * size * 0.5f, size * UnityEngine.Random.Range(0.7f, 1.5f), UnityEngine.Random.Range(0.45f, 1.15f));
+            }
+            for (var i = 0; i < 38; i++)
+            {
+                var out_ = UnityEngine.Random.insideUnitSphere;
+                out_.y = Mathf.Abs(out_.y) * 1.6f;
+                Fume(at + out_ * size * 0.7f, new Vector3(out_.x * size * 2.6f + 0.6f, out_.y * size * 2.2f + size * UnityEngine.Random.Range(0.4f, 2.6f), out_.z * size * 2.2f), size * UnityEngine.Random.Range(0.7f, 1.6f), UnityEngine.Random.Range(2.2f, 6.2f));
             }
         }
 

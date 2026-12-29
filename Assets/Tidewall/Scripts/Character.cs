@@ -15,6 +15,8 @@ namespace Tidewall.Game
         public float Down, Reload, Time;
         /// <summary>0 still, 1 sprinting. Stride is the running cycle in radians.</summary>
         public float Run, Stride;
+        /// <summary>1 curled into a ball, for a roll. The caller turns the whole body.</summary>
+        public float Tuck;
         /// <summary>Which side a hit came from, -1 to 1. It decides which way the body twists and falls.</summary>
         public float Side;
         /// <summary>0 for a body whose aim must not move by itself, 1 for natural sway and looking about.</summary>
@@ -91,6 +93,15 @@ namespace Tidewall.Game
             bones[Spine].localRotation = Turn(lean * 0.5f, yaw * 0.2f - 0.1f * rise + twist + p.Hit * p.Side * 0.22f + fall * 0.25f, p.Hit * p.Side * 0.1f + fall * 0.2f + shift * 0.025f * rise);
             bones[Chest].localRotation = Turn(lean * 0.5f + breathe * 0.8f, yaw * 0.35f - 0.12f * rise + p.Hit * p.Side * 0.3f - twist * 1.6f, p.Hit * p.Side * 0.12f + fall * 0.2f);
             bones[Neck].localRotation = Turn(-lean * 0.5f, 0, 0);
+            if (p.Tuck > 0)
+            {
+                // Knees to the chest, back rounded, chin in.
+                bones[Hips].localPosition = Vector3.Lerp(bones[Hips].localPosition, new Vector3(0, 0.27f, -0.17f), p.Tuck);
+                bones[Hips].localRotation = Quaternion.Slerp(bones[Hips].localRotation, Turn(-0.30f, 0, 0), p.Tuck);
+                bones[Spine].localRotation = Quaternion.Slerp(bones[Spine].localRotation, Turn(-0.62f, 0, 0), p.Tuck);
+                bones[Chest].localRotation = Quaternion.Slerp(bones[Chest].localRotation, Turn(-0.62f, 0, 0), p.Tuck);
+                bones[Neck].localRotation = Quaternion.Slerp(bones[Neck].localRotation, Turn(-0.45f, 0, 0), p.Tuck);
+            }
 
             var root = transform.rotation;
             Vector3 Dir(float x, float y, float z) => root * new Vector3(x, y, z);
@@ -99,6 +110,8 @@ namespace Tidewall.Game
             // The head looks at the aim point, tipped onto the marker while it is shouldered.
             bones[Head].rotation = Quaternion.LookRotation(p.Aim - bones[Head].position, up)
                 * TurnXyz(p.Hit * 0.45f + down * 0.3f - p.Reload * 0.35f + drift * 0.05f * (1 - p.Ready), p.Hit * p.Side * 0.4f + drift * 0.30f * (1 - p.Ready) * (1 - p.Run), -0.13f * p.Ready * rise + p.Hit * p.Side * 0.25f + fall * 0.35f);
+
+            if (p.Tuck > 0) bones[Head].rotation = Quaternion.Slerp(bones[Head].rotation, bones[Neck].rotation * Turn(-0.45f, 0, 0), p.Tuck);
 
             // The marker is shouldered along the aim line, or held low across the chest.
             var chest = bones[Chest].rotation;
@@ -109,7 +122,7 @@ namespace Tidewall.Game
             var right = Vector3.Cross(up, aim).normalized;
             var hasShield = shield != null;
             var high = shoulder + aim * (0.27f - p.Recoil * 0.045f) + up * (0.035f + p.Recoil * 0.008f - (hasShield ? 0.09f : 0)) + right * (hasShield ? 0.1f : -0.075f);
-            var low = ChestCenter + chest * new Vector3(0.1f, -0.16f, 0.3f);
+            var low = ChestCenter + chest * new Vector3(0.1f, Mathf.Lerp(-0.16f, -0.12f, p.Tuck), Mathf.Lerp(0.3f, 0.2f, p.Tuck));
             var highTurn = Quaternion.LookRotation(aim, up) * Turn(p.Recoil * 0.07f, 0, 0);
             var lowTurn = chest * Turn(0.75f + p.Reload * 0.25f, 0.55f, 0.35f * p.Reload);
             var held = Quaternion.Slerp(lowTurn, highTurn, ready);
@@ -140,10 +153,11 @@ namespace Tidewall.Game
                     var step = transform.TransformPoint(0.09f * s, 0.085f + Mathf.Max(0, Mathf.Cos(cycle)) * 0.27f, Mathf.Sin(cycle) * 0.42f - 0.04f);
                     foot = Vector3.Lerp(foot, step, p.Run);
                 }
+                if (p.Tuck > 0) foot = Vector3.Lerp(foot, transform.TransformPoint(0.12f * s, 0.10f, s > 0 ? 0.16f : 0.22f), p.Tuck);
                 Reach(s > 0 ? LegR : LegL, s > 0 ? ShinR : ShinL, thigh, shin, foot, Dir(0.35f * s, 0, 1));
                 // Running, the toe trails as the foot leaves the ground and lifts before it lands.
                 var swing = Mathf.Sin(p.Stride + (s > 0 ? 0 : Mathf.PI));
-                bones[s > 0 ? FootR : FootL].rotation = root * Turn((swing < 0 ? swing * 0.95f : swing * 0.35f) * p.Run, (s > 0 ? -0.45f : 0.1f) * (1 - p.Run), 0);
+                bones[s > 0 ? FootR : FootL].rotation = root * Turn((swing < 0 ? swing * 0.95f : swing * 0.35f) * p.Run, (s > 0 ? -0.45f : 0.1f) * (1 - p.Run) * (1 - p.Tuck), 0);
             }
         }
 

@@ -478,7 +478,7 @@ namespace Tidewall.Game
                 ("Reaction time", s.Reactions == 0 ? "No hits to time" : $"{Seconds(s.AverageReaction)} average, {Seconds(s.BestReaction)} best"),
                 ("Rivals out", s.RivalsOut.ToString()), ("Best combo", $"{s.BestStreak} in a row"),
                 ("Hits taken", taken == 0 ? "None" : $"{taken}, cost {r.TimeLost:0} seconds"),
-                ("Final boss", r.Boss == null ? "Not reached" : r.Boss.Active ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"Sunk in {r.Boss.DownAfter.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s"),
+                ("Final boss", r.Boss == null ? "Not reached" : r.Boss.Active ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"{(r.Boss.Blown ? "Blown up" : "Sunk")} in {r.Boss.DownAfter.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s"),
                 ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it"),
             })
             {

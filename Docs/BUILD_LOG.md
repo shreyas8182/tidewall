@@ -66,3 +66,13 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Second task run in Rider's Claude Code session, from `Docs/air-prompts/03-champion-outside-top-ten.md`.
 - Built in Rider: `DailyBest.Beats` with 5 tests, asking for initials when a score beats today's best but misses the top ten, and the matching text on the results screen.
 - Reviewed outside Rider. No changes were needed.
+
+## 29 December 2026: combat roll, TNT, the ship blows apart
+
+- I reported that changing cover felt like being hit, and asked for an army roll, TNT on the boss ship and a realistic explosion. Claude Code did the work in this entry, outside Rider.
+- Moving: the soldier tucks and rolls below the wall. Hits were already blocked during a move, but paint blasts, a screen flash and camera shake made it look like damage. Those are gone, and shots now hit the wall or pass overhead. A hit's 2 second penalty no longer starts a move at once.
+- TNT: a crate on the Iron Tide's deck. Five hits or two grenades light a one second fuse. It pays 1,000 points; sinking the captain still pays 1,500.
+- Explosion: fireball, second blast, 21 torn hull pieces that splash and sink, smoke, and a burning bow and stern that flood and go down.
+- Fixed while playing: grenades aimed at the TNT could go to the captain instead, the smoke was a solid black ball, and the white flash hid the blast.
+- Checked: rule tests 53 of 53, a roll in the Unity editor with no health lost, two thrown grenades sinking the ship in the editor, and the title demo shooting the TNT and blowing up the ship in the web build. No console errors.
+- Not checked yet: whether the TNT makes the boss too easy, sound by ear, frame rate during the blast on an idle Mac.

@@ -27,6 +27,7 @@ namespace Tidewall.Editor
             new Bounds(new Vector3(0, 0.75f, 0), new Vector3(13.4f, 1.6f, 3.4f)),
             new Bounds(new Vector3(-3.5f, 2.55f, 0), new Vector3(3.3f, 2.1f, 2.4f)),
             new Bounds(new Vector3(GunX, 2.35f, -1.25f), new Vector3(2.5f, 0.95f, 0.3f)),
+            new Bounds(new Vector3(-1.05f, 1.94f, -1.2f), new Vector3(1.25f, 1.08f, 0.72f)),
             new Bounds(new Vector3(-6.0f, 2.1f, 0), new Vector3(1.5f, 1.3f, 2.2f)),
         };
 
@@ -48,6 +49,10 @@ namespace Tidewall.Editor
             Tube(r, new Vector3(-4.8f, 3.5f, 0.7f), new Vector3(-0.12f, 1, 0), 2.6f, 0.012f, Dark, 5);
             Tube(r, new Vector3(-2.7f, 3.5f, 0.8f), new Vector3(-0.1f, 1, 0.05f), 2.0f, 0.012f, Dark, 5);
             Tube(r, new Vector3(-2.35f, 3.8f, -0.6f), new Vector3(0.2f, 0, -1), 0.28f, 0.17f, Dark, 12);
+            // The ammunition locker the TNT stands on, high enough to be seen over the pier.
+            Box(s, new Vector3(-1.05f, 1.94f, -1.2f), new Vector3(1.25f, 1.08f, 0.72f), Quaternion.identity, Grey * 1.2f);
+            Box(s, new Vector3(-1.05f, 1.94f, -1.57f), new Vector3(0.5f, 0.86f, 0.03f), Quaternion.identity, Grey * 0.8f);
+            foreach (var side in new[] { -1, 1 }) Box(r, new Vector3(-1.05f + side * 0.6f, 1.94f, -1.565f), new Vector3(0.05f, 1.08f, 0.03f), Quaternion.identity, Dark);
             // Raised gun deck behind angled plates.
             Tube(s, new Vector3(GunX, 1.35f, 0), Vector3.up, GunDeck - 1.35f, 1.35f, Grey * 0.9f, 20);
             foreach (var side in new[] { -1, 1 })
@@ -80,6 +85,142 @@ namespace Tidewall.Editor
             Make("Fittings", parent, r, save, rubber);
             Make("Tanks", parent, t, save, tank);
             Make("Stripes", parent, z, save, stripes);
+        }
+
+        /// <summary>Where a shot sets off the TNT, in the boat's own space.</summary>
+        public static readonly Bounds TntBox = new Bounds(new Vector3(-1.05f, 2.96f, -1.2f), new Vector3(1.2f, 1.05f, 0.7f));
+
+        /// <summary>A stencilled crate of dynamite between the gun and the deckhouse, with a fuse sticking out.</summary>
+        public static GameObject Tnt(Transform parent, Func<Mesh, Mesh> save, Material wood, Material sticks, Material fittings)
+        {
+            var o = new GameObject("TNT");
+            o.transform.SetParent(parent, false);
+            Shape w = new Shape(), t = new Shape(), r = new Shape();
+            Color plank = new Color(0.95f, 0.72f, 0.45f), white = new Color(0.85f, 0.82f, 0.74f), red = new Color(0.72f, 0.045f, 0.03f);
+            var at = new Vector3(-1.05f, 2.75f, -1.2f);
+            Box(w, at, new Vector3(1.0f, 0.52f, 0.56f), Quaternion.identity, plank);
+            for (var side = -1; side <= 1; side += 2)
+            {
+                Box(w, at + new Vector3(side * 0.47f, 0, -0.295f), new Vector3(0.09f, 0.56f, 0.04f), Quaternion.identity, plank * 0.6f);
+                Box(w, at + new Vector3(0, side * 0.235f, -0.295f), new Vector3(1.02f, 0.08f, 0.035f), Quaternion.identity, plank * 0.6f);
+            }
+            // T N T
+            void Bar(float x, float y, float width, float height, float tilt = 0) => Box(r, at + new Vector3(x, y, -0.292f), new Vector3(width, height, 0.02f), Quaternion.Euler(0, 0, tilt), red * 0.75f);
+            Box(r, at + new Vector3(0, 0, -0.283f), new Vector3(0.84f, 0.36f, 0.012f), Quaternion.identity, white);
+            foreach (var x in new[] { -0.27f, 0.27f }) { Bar(x, 0.11f, 0.21f, 0.06f); Bar(x, -0.03f, 0.065f, 0.25f); }
+            Bar(-0.075f, -0.01f, 0.055f, 0.29f); Bar(0.075f, -0.01f, 0.055f, 0.29f); Bar(0, -0.01f, 0.055f, 0.30f, 27);
+            // Bundles of sticks standing in the open top.
+            foreach (var x in new[] { -0.29f, 0.03f, 0.33f })
+            {
+                for (var i = 0; i < 7; i++)
+                {
+                    var a = i * Mathf.PI / 3;
+                    var off = i == 6 ? Vector3.zero : new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 0.092f;
+                    Tube(t, at + new Vector3(x, 0.05f, -0.04f) + off, new Vector3(x * 0.12f, 1, 0), 0.58f, 0.045f, red * (0.85f + 0.05f * (i % 4)), 10);
+                    Tube(r, at + new Vector3(x * 1.07f, 0.63f, -0.04f) + off, Vector3.up, 0.025f, 0.03f, white * 0.7f, 8);
+                }
+                Tube(r, at + new Vector3(x * 1.05f, 0.42f, -0.04f), Vector3.up, 0.06f, 0.145f, Dark, 16);
+            }
+            // The fuse, curling up from the middle bundle.
+            var from = at + new Vector3(0.03f, 0.63f, -0.04f);
+            for (var i = 0; i < 7; i++)
+            {
+                var to = at + new Vector3(0.03f + Mathf.Sin(i * 0.7f) * 0.07f + i * 0.012f, 0.66f + i * 0.026f, -0.06f - Mathf.Cos(i * 0.8f) * 0.03f);
+                Tube(r, from, to - from, (to - from).magnitude + 0.01f, 0.014f, white * 0.8f, 6);
+                from = to;
+            }
+            Make("Crate", o.transform, w, save, wood);
+            Make("Sticks", o.transform, t, save, sticks);
+            Make("Label", o.transform, r, save, fittings);
+            return o;
+        }
+
+        /// <summary>Where the boat comes apart. The bow and stern stay big; everything between goes in smaller pieces.</summary>
+        private static readonly (Vector3 at, float size)[] Breaks =
+        {
+            (new Vector3(4.5f, 0.9f, 0), 4), (new Vector3(-5.4f, 0.6f, 0), 4),
+            (new Vector3(-1.9f, 0.5f, -1.6f), 1.3f), (new Vector3(-1.9f, 0.5f, 1.6f), 1.3f), (new Vector3(0.9f, 0.5f, -1.6f), 1.3f), (new Vector3(0.9f, 0.5f, 1.6f), 1.3f), (new Vector3(-0.6f, -0.3f, 0), 1.6f),
+            (new Vector3(-0.8f, 1.4f, 0), 1.1f), (new Vector3(1.1f, 1.75f, 0.3f), 1.2f), (new Vector3(0.3f, 2.4f, -1.1f), 0.6f), (new Vector3(2.0f, 2.4f, -1.1f), 0.6f),
+            (new Vector3(-4.7f, 2.6f, -0.8f), 1), (new Vector3(-4.4f, 2.6f, 0.9f), 1), (new Vector3(-2.7f, 2.5f, -0.8f), 0.9f), (new Vector3(-2.6f, 2.6f, 0.8f), 0.9f), (new Vector3(-3.6f, 3.7f, 0), 0.8f),
+            (new Vector3(-4.1f, 5.0f, 0), 0.5f), (new Vector3(-6.0f, 2.2f, -0.8f), 0.6f), (new Vector3(-6.0f, 2.2f, 0.05f), 0.6f), (new Vector3(-6.0f, 2.2f, 0.85f), 0.6f), (new Vector3(3.4f, 1.9f, -0.9f), 0.6f),
+        };
+
+        /// <summary>Cuts the finished boat into torn, scorched pieces, ready to be thrown about.</summary>
+        public static Wreck Break(Transform boat, IEnumerable<GameObject> parts, Func<Mesh, Mesh> save)
+        {
+            // Tears wander, but neighbours wander together, so plates rip along a line instead of turning to splinters.
+            float Wander(float a, float b) => (Mathf.PerlinNoise(a * 1.1f + 50, b * 1.1f + 50) - 0.5f) * 1.5f + (Mathf.PerlinNoise(a * 3.7f + 90, b * 3.7f + 20) - 0.5f) * 0.45f;
+            var count = Breaks.Length;
+            var points = new List<Vector3>[count]; var normals = new List<Vector3>[count]; var uvs = new List<Vector2>[count]; var colors = new List<Color>[count];
+            var index = new Dictionary<Material, List<int>>[count];
+            for (var i = 0; i < count; i++) { points[i] = new List<Vector3>(); normals[i] = new List<Vector3>(); uvs[i] = new List<Vector2>(); colors[i] = new List<Color>(); index[i] = new Dictionary<Material, List<int>>(); }
+
+            foreach (var part in parts)
+            {
+                var mesh = part.GetComponent<MeshFilter>().sharedMesh;
+                var look = part.GetComponent<MeshRenderer>().sharedMaterial;
+                Vector3[] v = mesh.vertices, n = mesh.normals; var u = mesh.uv; var c = mesh.colors; var t = mesh.triangles;
+                void Add((Vector3 p, Vector3 n, Vector2 u, Color c) a, (Vector3 p, Vector3 n, Vector2 u, Color c) b, (Vector3 p, Vector3 n, Vector2 u, Color c) d, int depth)
+                {
+                    float ab = (a.p - b.p).magnitude, bd = (b.p - d.p).magnitude, da = (d.p - a.p).magnitude, most = Mathf.Max(ab, Mathf.Max(bd, da));
+                    if (most > 0.2f && depth < 12)
+                    {
+                        // Halve the longest side until the pieces are small enough to tear along.
+                        (Vector3, Vector3, Vector2, Color) Mid((Vector3 p, Vector3 n, Vector2 u, Color c) x, (Vector3 p, Vector3 n, Vector2 u, Color c) y) => ((x.p + y.p) / 2, (x.n + y.n).normalized, (x.u + y.u) / 2, (x.c + y.c) / 2);
+                        if (most == ab) { var m = Mid(a, b); Add(a, m, d, depth + 1); Add(m, b, d, depth + 1); }
+                        else if (most == bd) { var m = Mid(b, d); Add(a, b, m, depth + 1); Add(a, m, d, depth + 1); }
+                        else { var m = Mid(d, a); Add(a, b, m, depth + 1); Add(m, b, d, depth + 1); }
+                        return;
+                    }
+                    var middle = (a.p + b.p + d.p) / 3;
+                    middle += new Vector3(Wander(middle.y + 7, middle.z), Wander(middle.x, middle.z + 3), Wander(middle.x + 11, middle.y));
+                    int home = 0; float near = float.MaxValue, next = float.MaxValue;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var far = (middle - Breaks[i].at).magnitude - (i < 2 ? 0.7f : 0);
+                        if (far < near) { next = near; near = far; home = i; }
+                        else if (far < next) next = far;
+                    }
+                    if (!index[home].TryGetValue(look, out var list)) index[home][look] = list = new List<int>();
+                    // Black at the torn edges, sooty everywhere.
+                    var burnt = Mathf.Lerp(0.12f, 0.7f, Mathf.Clamp01((next - near) / 0.9f));
+                    foreach (var x in new[] { a, b, d })
+                    {
+                        list.Add(points[home].Count);
+                        points[home].Add(x.p - Breaks[home].at); normals[home].Add(x.n); uvs[home].Add(x.u); colors[home].Add(x.c * burnt);
+                    }
+                }
+                (Vector3, Vector3, Vector2, Color) Corner(int i) => (v[i], n[i], u.Length > 0 ? u[i] : Vector2.zero, c.Length > 0 ? c[i] : Color.white);
+                for (var i = 0; i < t.Length; i += 3) Add(Corner(t[i]), Corner(t[i + 1]), Corner(t[i + 2]), 0);
+            }
+
+            var wreck = new GameObject("Wreck", typeof(Wreck)).GetComponent<Wreck>();
+            wreck.transform.SetParent(boat, false);
+            var pieces = new List<Transform>(); var sizes = new List<float>();
+            for (var i = 0; i < count; i++)
+            {
+                if (points[i].Count == 0) continue;
+                var mesh = new Mesh { name = $"Wreck {i}", indexFormat = IndexFormat.UInt32 };
+                mesh.SetVertices(points[i]); mesh.SetNormals(normals[i]); mesh.SetUVs(0, uvs[i]); mesh.SetColors(colors[i]);
+                mesh.subMeshCount = index[i].Count;
+                var looks = new List<Material>();
+                foreach (var pair in index[i]) { mesh.SetTriangles(pair.Value, looks.Count); looks.Add(pair.Key); }
+                var o = new GameObject($"Piece {i}", typeof(MeshFilter), typeof(MeshRenderer));
+                o.transform.SetParent(wreck.transform, false);
+                o.transform.localPosition = Breaks[i].at;
+                o.GetComponent<MeshFilter>().sharedMesh = save(mesh);
+                o.GetComponent<MeshRenderer>().sharedMaterials = looks.ToArray();
+                pieces.Add(o.transform); sizes.Add(Breaks[i].size);
+            }
+            wreck.pieces = pieces.ToArray();
+            wreck.sizes = sizes.ToArray();
+            var light = new GameObject("Flash", typeof(Light)).GetComponent<Light>();
+            light.transform.SetParent(wreck.transform, false);
+            light.transform.localPosition = new Vector3(-0.8f, 3.4f, -1.5f);
+            light.type = LightType.Point; light.range = 34; light.color = new Color(1, 0.56f, 0.22f); light.shadows = LightShadows.None; light.enabled = false;
+            wreck.flash = light;
+            wreck.gameObject.SetActive(false);
+            return wreck;
         }
 
         /// <summary>Six barrels in a ring that spins about +Z, and the drum that feeds them.</summary>
