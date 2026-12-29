@@ -272,6 +272,7 @@ namespace Tidewall.Editor
             game.sfx = game.GetComponent<Sfx>();
             game.document = game.GetComponent<UIDocument>();
             game.document.panelSettings = BuildPanel();
+            game.visorSplats = Enumerable.Range(0, 4).Select(i => Texture($"splat_{i}")).ToArray();
         }
 
         private static PanelSettings BuildPanel()
@@ -280,7 +281,7 @@ namespace Tidewall.Editor
             panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(Root + "UI/Tidewall.tss");
             panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             panel.referenceResolution = new Vector2Int(1280, 720);
-            panel.screenMatchMode = PanelScreenMatchMode.Shrink;
+            panel.screenMatchMode = PanelScreenMatchMode.Expand;
             EditorUtility.SetDirty(panel);
             return panel;
         }

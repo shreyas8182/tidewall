@@ -83,3 +83,4 @@
 .buttons { margin-top: 22px; }
 .initials { width: 110px; margin: 0 10px 0 0; font-size: 28px; }
 .initials > .unity-base-text-field__input { padding: 5px 10px; border-radius: 8px; border-width: 2px; border-color: rgb(20, 210, 220); background-color: rgb(6, 20, 26); color: white; -unity-text-align: middle-center; }
+.blot { position: absolute; }

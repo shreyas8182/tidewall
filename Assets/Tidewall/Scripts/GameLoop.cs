@@ -17,6 +17,7 @@ namespace Tidewall.Game
         public CameraRig rig;
         public Sfx sfx;
         public UIDocument document;
+        public Texture2D[] visorSplats;
 
         private Leaderboard scores;
         private Hud hud;
@@ -34,7 +35,7 @@ namespace Tidewall.Game
         private void Start()
         {
             scores = new Leaderboard();
-            hud = new Hud(document.rootVisualElement);
+            hud = new Hud(document.rootVisualElement, visorSplats);
             view.Init(hud, sfx);
             savedView = PlayerPrefs.GetInt("tidewall.third", 0) == 1;
             ShowTitle();

@@ -12,7 +12,7 @@ namespace Tidewall.Editor
 
         public static void DrawAll()
         {
-            for (var i = 0; i < 4; i++) Save($"splat_{i}", 128, 128, Splat(i + 1));
+            for (var i = 0; i < 4; i++) Save($"splat_{i}", 256, 256, Splat(i + 1));
             Save("glint", 256, 256, (x, y) =>
             {
                 float px = x - 128, py = y - 128, r = Mathf.Sqrt(px * px + py * py);
@@ -53,29 +53,34 @@ namespace Tidewall.Editor
         {
             var random = new System.Random(seed * 7919);
             float R() => (float)random.NextDouble();
-            var blobs = new Vector3[26];
-            var arms = new Vector3[17];
-            for (var i = 0; i < 9; i++) blobs[i] = new Vector3(64 + (R() - 0.5f) * 24, 64 + (R() - 0.5f) * 24, 13 + R() * 9);
-            for (var i = 0; i < 17; i++)
+            // An uneven puddle, tapering streaks flung outwards, and loose specks past their tips.
+            float[] wave = { R() * 6.28f, R() * 6.28f, R() * 6.28f };
+            var streaks = new Vector4[22];
+            var specks = new Vector3[34];
+            for (var i = 0; i < streaks.Length; i++) streaks[i] = new Vector4(R() * Mathf.PI * 2, 30 + R() * R() * 32, 2.5f + R() * 4.5f, 0);
+            for (var i = 0; i < specks.Length; i++)
             {
-                float a = R() * 6.28f, l = 24 + R() * 30, w = 2 + R() * 4;
-                arms[i] = new Vector3(64 + Mathf.Cos(a) * l, 64 + Mathf.Sin(a) * l, w / 2);
-                blobs[9 + i] = new Vector3(arms[i].x, arms[i].y, w * (0.8f + R() * 0.8f));
+                float a = streaks[i % streaks.Length].x + (R() - 0.5f) * 0.5f, l = 36 + R() * 25;
+                specks[i] = new Vector3(64 + Mathf.Cos(a) * l, 64 + Mathf.Sin(a) * l, 0.4f + R() * R() * 2.4f);
             }
             return (x, y) =>
             {
-                var p = new Vector2(x, y);
-                var d = float.MaxValue;
-                foreach (var b in blobs) d = Mathf.Min(d, Vector2.Distance(p, b) - b.z);
-                foreach (var s in arms)
+                var p = new Vector2(x, y) / 2;
+                var c = p - new Vector2(64, 64);
+                float angle = Mathf.Atan2(c.y, c.x), r = c.magnitude;
+                var d = r - (24 + 3.5f * Mathf.Sin(angle * 3 + wave[0]) + 2.2f * Mathf.Sin(angle * 5 + wave[1]) + 1.4f * Mathf.Sin(angle * 9 + wave[2]));
+                foreach (var s in streaks)
                 {
-                    Vector2 c = new Vector2(64, 64), to = (Vector2)s - c;
-                    var t = Mathf.Clamp01(Vector2.Dot(p - c, to) / to.sqrMagnitude);
-                    d = Mathf.Min(d, Vector2.Distance(p, c + to * t) - s.z);
+                    var dir = new Vector2(Mathf.Cos(s.x), Mathf.Sin(s.x));
+                    float along = Vector2.Dot(c, dir), t = Mathf.Clamp01(along / s.y), width = s.z * Mathf.Pow(1 - t, 0.7f) + 0.35f;
+                    var streak = (c - dir * (t * s.y)).magnitude - width;
+                    // A smooth join, so streaks grow out of the puddle.
+                    var h = Mathf.Clamp01(0.5f + 0.5f * (d - streak) / 5);
+                    d = Mathf.Lerp(d, streak, h) - 5 * h * (1 - h);
                 }
-                // Thicker in the middle, with a wet rim.
-                var shade = d > -3 ? 0.82f : 1;
-                return new Color(shade, shade, shade, Mathf.Clamp01(0.5f - d));
+                foreach (var s in specks) d = Mathf.Min(d, Vector2.Distance(p, s) - s.z);
+                var shade = 0.9f + 0.1f * Mathf.Clamp01(-d / 9);
+                return new Color(shade, shade, shade, Mathf.Clamp01(0.5f - d * 2));
             };
         }
 

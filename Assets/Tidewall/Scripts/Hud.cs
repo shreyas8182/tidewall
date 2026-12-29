@@ -12,7 +12,7 @@ namespace Tidewall.Game
     public sealed class Hud
     {
         private sealed class Pop { public Label Label; public Vector2 At; public float Age; }
-        private sealed class Blot { public Vector2 At; public float Size, Age; public Color Color; public float[] Seeds; }
+        private sealed class Blot { public VisualElement Element; public float Size, Slide, Age; }
 
         private readonly VisualElement root, round, screen, cross, visor, comboFill, combo, ammoBox;
         private readonly VisualElement[] pips = new VisualElement[Config.Player.Health], shots = new VisualElement[Config.Player.Ammo];
@@ -27,13 +27,15 @@ namespace Tidewall.Game
         public readonly VisualElement PeekButton;
         public bool TouchPeek { get; private set; }
 
-        public Hud(VisualElement root)
+        private readonly Texture2D[] splats;
+
+        public Hud(VisualElement root, Texture2D[] splats)
         {
+            this.splats = splats;
             this.root = root;
             root.AddToClassList("root-font");
             root.pickingMode = PickingMode.Ignore;
             visor = Add(root, "fill");
-            visor.generateVisualContent += DrawVisor;
             round = Add(root, "fill");
 
             var left = Add(round, "top-left");
@@ -103,7 +105,7 @@ namespace Tidewall.Game
             foreach (var p in pops) p.Label.RemoveFromHierarchy();
             pops.Clear();
             blots.Clear();
-            visor.MarkDirtyRepaint();
+            visor.Clear();
         }
 
         public void Callout(string text, Tone tone)
@@ -131,15 +133,21 @@ namespace Tidewall.Game
             pops.Add(new Pop { Label = label, At = at });
         }
 
-        /// <summary>Paint on your goggles. It stays near the edges so aim is never blocked.</summary>
+        /// <summary>Paint on your goggles. It stays near the edges so aim is never blocked, then slides off.</summary>
         public void VisorSplat(Color color, int amount)
         {
+            var height = root.resolvedStyle.height;
             for (var i = 0; i < amount; i++)
             {
-                float a = UnityEngine.Random.value * Mathf.PI * 2, k = UnityEngine.Random.Range(0.8f, 1.05f) * 0.5f;
-                var b = new Blot { At = new Vector2(0.5f + Mathf.Cos(a) * k, 0.5f + Mathf.Sin(a) * k), Size = UnityEngine.Random.Range(0.05f, 0.135f), Color = color, Seeds = new float[14] };
-                for (var j = 0; j < b.Seeds.Length; j++) b.Seeds[j] = UnityEngine.Random.value;
-                blots.Add(b);
+                float a = (i + UnityEngine.Random.value) / amount * Mathf.PI * 2, k = UnityEngine.Random.Range(0.47f, 0.55f), size = height * UnityEngine.Random.Range(0.24f, 0.46f);
+                var e = Add(visor, "blot");
+                e.style.width = e.style.height = size;
+                e.style.left = Length.Percent((0.5f + Mathf.Cos(a) * k) * 100);
+                e.style.top = Length.Percent((0.5f + Mathf.Sin(a) * k) * 100);
+                e.style.rotate = new Rotate(UnityEngine.Random.value * 360);
+                e.style.backgroundImage = new StyleBackground(splats[UnityEngine.Random.Range(0, splats.Length)]);
+                e.style.unityBackgroundImageTintColor = color;
+                blots.Add(new Blot { Element = e, Size = size, Slide = UnityEngine.Random.Range(0.02f, 0.06f) * height });
             }
         }
 
@@ -191,9 +199,15 @@ namespace Tidewall.Game
                 pop.Label.style.opacity = Mathf.Clamp01((0.95f - pop.Age) * 4);
                 pop.Label.style.scale = Vector2.one * (1 + 0.35f * Mathf.Exp(-pop.Age * 16));
             }
-            if (blots.Count == 0) return;
-            for (var i = blots.Count - 1; i >= 0; i--) if ((blots[i].Age += dt) > 2.6f) blots.RemoveAt(i);
-            visor.MarkDirtyRepaint();
+            for (var i = blots.Count - 1; i >= 0; i--)
+            {
+                var b = blots[i];
+                b.Age += dt;
+                if (b.Age > 2.6f) { b.Element.RemoveFromHierarchy(); blots.RemoveAt(i); continue; }
+                b.Element.style.translate = new Translate(-b.Size / 2, -b.Size / 2 + b.Slide * b.Age * b.Age * 0.4f);
+                b.Element.style.scale = Vector2.one * Mathf.Min(1, 0.6f + b.Age * 7);
+                b.Element.style.opacity = 0.92f * Mathf.Min(1, (2.6f - b.Age) * 1.1f);
+            }
         }
 
         private void DrawCross(MeshGenerationContext context)
@@ -238,40 +252,6 @@ namespace Tidewall.Game
             var tint = markerHead ? World.Hex(0xffc94d) : Color.white;
             tint.a = 1 - u * u;
             for (var i = 0; i < 4; i++) Line((i + 0.5f) * Mathf.PI / 2, 10 + u * 6, (markerDown ? 28 : 23) + u * 6, 3.5f, tint);
-        }
-
-        private void DrawVisor(MeshGenerationContext context)
-        {
-            var g = context.painter2D;
-            var size = visor.contentRect.size;
-            g.lineCap = LineCap.Round;
-            foreach (var b in blots)
-            {
-                var r = b.Size * size.y * Mathf.Min(1, 0.6f + b.Age * 6);
-                var c = b.At * size;
-                var color = b.Color;
-                color.a = 0.9f * Mathf.Min(1, (2.6f - b.Age) * 1.1f);
-                g.fillColor = g.strokeColor = color;
-                g.BeginPath();
-                g.Arc(c, r * 0.72f, 0, 360);
-                g.Fill();
-                for (var i = 0; i < b.Seeds.Length; i++)
-                {
-                    float s = b.Seeds[i], a = i * Mathf.PI * 2 / b.Seeds.Length + s;
-                    g.lineWidth = r * (0.1f + s * 0.24f);
-                    g.BeginPath();
-                    g.MoveTo(c);
-                    g.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (r * (0.7f + s * 0.8f)));
-                    g.Stroke();
-                    if (i % 4 != 0) continue;
-                    var from = c + new Vector2((s - 0.5f) * r, r * 0.4f);
-                    g.lineWidth = r * 0.13f;
-                    g.BeginPath();
-                    g.MoveTo(from);
-                    g.LineTo(from + Vector2.up * (r * 0.2f + Mathf.Max(0, b.Age - 0.15f) * size.y * 0.075f * (0.4f + s)));
-                    g.Stroke();
-                }
-            }
         }
 
         // ---- Menu screens ----
