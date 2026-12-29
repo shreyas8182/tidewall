@@ -15,11 +15,17 @@ namespace Tidewall.Rules
         public bool Over { get; private set; }
         public bool Survived { get; private set; }
         public int Phase { get; private set; }
+        /// <summary>Which wall the player is at, from 0 to 2. It changes when a run ends.</summary>
+        public int Stage { get; private set; }
+        public double MoveLeft { get; private set; }
+        public bool Moving => MoveLeft > 0;
+        public double MoveProgress => Moving ? 1 - MoveLeft / Config.Player.MoveTime : 0;
         public double TimeLeft => Math.Max(0, Config.Timing.Duration - Time);
 
         private readonly Action<GameEvent> emit;
         private List<GameEvent> events = new List<GameEvent>(), drained = new List<GameEvent>();
         private bool inFinal;
+        private double mercy;
 
         public Round(SeededRandom random)
         {
@@ -40,7 +46,7 @@ namespace Tidewall.Rules
         /// <summary>aim is only called if the marker really fires, so the raycast is skipped otherwise.</summary>
         public bool Shoot(Func<ShotTarget> aim)
         {
-            if (Over || !Player.TryFire()) return false;
+            if (Over || Moving || !Player.TryFire()) return false;
             var target = Live(aim());
             emit(new GameEvent { Type = EventType.Shot, Target = target });
             Scoring.Shots++;
@@ -63,6 +69,24 @@ namespace Tidewall.Rules
             return true;
         }
 
+        /// <summary>A paint grenade burst next to these cover spots. It reaches rivals who are hiding too.</summary>
+        public void Explode(IEnumerable<int> spots)
+        {
+            if (Over || Moving) return;
+            foreach (var spot in spots)
+                if (Director.Rivals[spot] != null && Director.Rivals[spot].State != RivalState.Down) HitRival(spot, HitZone.Body, false, true);
+        }
+
+        private void StepMove(double dt)
+        {
+            MoveLeft -= dt;
+            if (MoveLeft > 1e-9) return;
+            MoveLeft = 0;
+            Stage++;
+            Player.EndRun();
+            emit(new GameEvent { Type = EventType.MoveDone, Index = Stage });
+        }
+
         public void Step(double dt)
         {
             if (Over) return;
@@ -74,6 +98,10 @@ namespace Tidewall.Rules
             {
                 Phase = phase;
                 emit(new GameEvent { Type = EventType.PhaseChange, Index = phase });
+                MoveLeft = Config.Player.MoveTime;
+                Player.StartRun();
+                Director.Retreat();
+                emit(new GameEvent { Type = EventType.MoveStart, Index = phase });
             }
             if (!inFinal && TimeLeft <= Config.Timing.FinalPhase)
             {
@@ -87,11 +115,18 @@ namespace Tidewall.Rules
             }
 
             if (Boats.Step(dt, Time)) Director.DropSharpshooter();
+            if (Moving)
+            {
+                StepMove(dt);
+                return;
+            }
             // A shot may only be let go when it could not break the peek grace promise.
-            var holdFire = Player.WantsPeek && Player.ProtectedByGrace;
+            mercy = Math.Max(0, mercy - dt);
+            var holdFire = mercy > 0 || Player.WantsPeek && Player.ProtectedByGrace;
             foreach (var spot in Director.Step(dt, Time, Player.Exposed && !holdFire, holdFire))
             {
-                if (!Player.Exposed || Player.ProtectedByGrace) continue;
+                if (!Player.Exposed || Player.ProtectedByGrace || mercy > 0) continue;
+                mercy = Config.Player.Mercy;
                 Player.Health--;
                 emit(new GameEvent { Type = EventType.PlayerHit, Spot = spot, Health = Player.Health });
                 BreakCombo();
@@ -114,16 +149,17 @@ namespace Tidewall.Rules
             return boat == null || boat.Hit != null ? ShotTarget.None : target;
         }
 
-        private void HitRival(int spot, HitZone zone, bool byBarrel)
+        private void HitRival(int spot, HitZone zone, bool byBarrel, bool byGrenade = false)
         {
             var rival = Director.Rivals[spot];
-            var risk = !byBarrel && rival.State == RivalState.Aiming;
+            var splash = byBarrel || byGrenade;
+            var risk = !splash && rival.State == RivalState.Aiming;
             var points = Scoring.RivalHit(zone, risk);
-            var downed = rival.Damage(byBarrel ? rival.Health : 1);
+            var downed = rival.Damage(splash ? rival.Health : zone == HitZone.Head ? Config.Rivals.HeadDamage : 1);
             emit(new GameEvent
             {
                 Type = EventType.RivalHit, Spot = spot, Rival = rival.Type, Zone = zone, Points = points,
-                Risk = risk, Downed = downed, ByBarrel = byBarrel,
+                Risk = risk, Downed = downed, ByBarrel = byBarrel, ByGrenade = byGrenade,
             });
         }
 

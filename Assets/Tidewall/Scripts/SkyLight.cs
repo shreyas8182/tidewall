@@ -34,13 +34,13 @@ namespace Tidewall.Game
 
             // Shadows use a slightly higher sun so they stay readable on the deck.
             sun.transform.rotation = Quaternion.LookRotation(-new Vector3(direction.x, Mathf.Max(direction.y, 0.3f), direction.z));
-            sun.color = Color.Lerp(World.Hex(0xffc58a), World.Hex(0xff7a3c), dusk);
-            sun.intensity = Mathf.Lerp(2.6f, 2.3f, dusk);
-            Shader.SetGlobalVector(FillId, Color.Lerp(new Color(0.62f, 0.70f, 0.86f), new Color(0.52f, 0.42f, 0.66f), dusk));
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.62f, 0.70f, 0.88f), new Color(0.52f, 0.43f, 0.66f), dusk);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.60f, 0.58f, 0.62f), new Color(0.50f, 0.37f, 0.46f), dusk);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.36f, 0.29f, 0.25f), new Color(0.28f, 0.19f, 0.20f), dusk);
-            RenderSettings.fogColor = Color.Lerp(new Color(0.80f, 0.68f, 0.62f), new Color(0.70f, 0.42f, 0.42f), dusk);
+            sun.color = Color.Lerp(World.Hex(0xffb86c), World.Hex(0xff6a2c), dusk);
+            sun.intensity = Mathf.Lerp(3.5f, 3.1f, dusk);
+            Shader.SetGlobalVector(FillId, Color.Lerp(new Color(0.78f, 0.82f, 0.90f), new Color(0.70f, 0.58f, 0.74f), dusk));
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.54f, 0.59f, 0.70f), new Color(0.46f, 0.39f, 0.56f), dusk);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.56f, 0.52f, 0.52f), new Color(0.48f, 0.35f, 0.40f), dusk);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.33f, 0.26f, 0.21f), new Color(0.26f, 0.17f, 0.17f), dusk);
+            RenderSettings.fogColor = Color.Lerp(new Color(0.60f, 0.48f, 0.42f), new Color(0.50f, 0.28f, 0.27f), dusk);
             if (lamps != null) lamps.SetColor(Emission, new Color(1, 0.45f, 0.10f) * (0.8f + dusk * 5));
         }
     }

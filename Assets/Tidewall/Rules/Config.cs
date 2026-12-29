@@ -19,6 +19,8 @@ namespace Tidewall.Rules
         public double From;
         public int Active;
         public Range Hide;
+        /// <summary>Stretches how long rivals aim before they fire.</summary>
+        public double AimScale = 1;
         public double Rookie, Sharpshooter, Shield;
     }
 
@@ -37,6 +39,12 @@ namespace Tidewall.Rules
             public const double PeekGrace = 0.35;
             /// <summary>Peek amount above which a shot can reach the player.</summary>
             public const double ExposedAt = 0.35;
+            /// <summary>After a hit, rivals hold their fire this long, so two cannot land at once.</summary>
+            public const double Mercy = 1.1;
+            public const int Grenades = 2, MaxGrenades = 3, Wipes = 1, WipeHealth = 2;
+            public const double WipeTime = 1.2, ThrowInterval = 0.9;
+            /// <summary>Running to the next wall. Nobody can be hit on the way.</summary>
+            public const double MoveTime = 2.8;
         }
 
         public static class Score
@@ -47,12 +55,16 @@ namespace Tidewall.Rules
 
         public static class Rivals
         {
-            public const int Spots = 3, MaxAiming = 2;
+            public const int Spots = 3, MaxAiming = 2, HeadDamage = 2;
+            /// <summary>Only one rival aims at a time until this long into the round.</summary>
+            public const double EaseIn = 10;
+            /// <summary>A wounded rival loses this much of its aim.</summary>
+            public const double Flinch = 0.5;
             public const double RiseTime = 0.38, FireTime = 0.12, DuckTime = 0.3, DownTime = 0.9;
             public static readonly Range Respawn = new Range(1.0, 2.0), FirstHide = new Range(0.3, 1.1);
-            private static readonly RivalStats Rookie = new RivalStats(1.4, 0.9, 1);
+            private static readonly RivalStats Rookie = new RivalStats(1.4, 0.9, 2);
             private static readonly RivalStats Sharpshooter = new RivalStats(0.8, 0.12, 1);
-            private static readonly RivalStats Shield = new RivalStats(1.4, 0.8, 2);
+            private static readonly RivalStats Shield = new RivalStats(1.4, 0.8, 4);
 
             public static RivalStats Of(RivalType type) =>
                 type == RivalType.Rookie ? Rookie : type == RivalType.Sharpshooter ? Sharpshooter : Shield;
@@ -61,7 +73,7 @@ namespace Tidewall.Rules
         /// <summary>The last entry whose From has passed is used.</summary>
         public static readonly Phase[] Phases =
         {
-            new Phase { From = 0, Active = 2, Hide = new Range(1.1, 2.4), Rookie = 1 },
+            new Phase { From = 0, Active = 2, Hide = new Range(1.1, 2.4), AimScale = 1.6, Rookie = 1 },
             new Phase { From = 30, Active = 3, Hide = new Range(1.0, 2.1), Rookie = 0.6, Sharpshooter = 0.4 },
             new Phase { From = 60, Active = 3, Hide = new Range(0.5, 1.2), Rookie = 0.35, Sharpshooter = 0.35, Shield = 0.3 },
         };

@@ -54,6 +54,14 @@ namespace Tidewall.Game
             return tints[(key, color)] = m;
         }
 
+        /// <summary>A glowing paint material in this colour.</summary>
+        public Material Paint(Color color)
+        {
+            color *= 1.8f;
+            color.a = 1; // more than 1 would blend to black
+            return Tinted(-1, pellet, color);
+        }
+
         /// <summary>Sticks paint to a surface. Give a parent to make it move with that object.</summary>
         public void AddSplat(Vector3 point, Vector3 normal, Color color, float size, Transform parent = null, float life = SplatLife)
         {
@@ -115,10 +123,27 @@ namespace Tidewall.Game
             }
         }
 
+        /// <summary>A rolling cloud of coloured mist, for grenades and shells.</summary>
+        public void Cloud(Vector3 at, Color color, int count, float spread, float size)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var out_ = UnityEngine.Random.insideUnitSphere;
+                out_.y = Mathf.Abs(out_.y);
+                var tint = Color.Lerp(color, new Color(0.55f, 0.52f, 0.5f), UnityEngine.Random.Range(0.25f, 0.7f));
+                tint.a = 0.5f;
+                puffs.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + out_ * spread * 0.4f, velocity = out_ * spread * 1.3f, startColor = tint,
+                    startSize = size * UnityEngine.Random.Range(0.6f, 1.3f), startLifetime = UnityEngine.Random.Range(0.6f, 1.5f),
+                }, 1);
+            }
+        }
+
         public void Puff(Vector3 at) => puffs.Emit(new ParticleSystem.EmitParams { position = at, startColor = new Color(1, 0.92f, 0.83f, 0.4f) }, 1);
 
         /// <summary>Sends a paintball along a slight arc, then calls back.</summary>
-        public void Shoot(Vector3 from, Vector3 to, Color color, Action done, float maxTime)
+        public void Shoot(Vector3 from, Vector3 to, Color color, Action done, float maxTime, float scale = 1)
         {
             Pellet p;
             if (sparePellets.Count > 0) p = sparePellets.Pop();
@@ -128,10 +153,10 @@ namespace Tidewall.Game
                 p = new Pellet { Body = r.transform, Renderer = r };
             }
             var d = Vector3.Distance(from, to);
-            p.Renderer.sharedMaterial = Tinted(-1, pellet, color * 1.8f);
+            p.Renderer.sharedMaterial = Paint(color);
             p.Renderer.enabled = true;
             p.Body.SetPositionAndRotation(from, d > 0.001f ? Quaternion.LookRotation(to - from) : Quaternion.identity);
-            p.Body.localScale = new Vector3(0.06f, 0.06f, 0.42f);
+            p.Body.localScale = new Vector3(0.06f, 0.06f, 0.42f) * scale;
             p.From = from; p.To = to; p.Time = 0; p.Done = done;
             p.Duration = Mathf.Max(0.01f, Mathf.Min(maxTime, d / TracerSpeed));
             p.Arc = Mathf.Min(0.35f, d * 0.006f);

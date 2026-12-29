@@ -8,6 +8,7 @@ namespace Tidewall.Game
     {
         Shoot, RivalShot, Splat, Splash, Clang, Wall, Hurt, ComboLost, Glint, GlintFast, Dry, Reload, ReloadDone,
         BoatGold, BoatHorn, Gold, Explosion, Final, Count, Go, Click, Win, Lose,
+        Throw, Burst, Boom, Step, Wipe, Healed, Move,
     }
 
     /// <summary>Plays sounds. Every one is synthesised at start-up, so there are no audio files to license.</summary>
@@ -190,6 +191,16 @@ namespace Tidewall.Game
                 case Sound.Count: t = new Track(0.18f).Tone(Wave.Triangle, 440, 440, 0.16f, 0.32f); break;
                 case Sound.Go: t = new Track(0.47f).Tone(Wave.Triangle, 880, 880, 0.45f, 0.32f); break;
                 case Sound.Click: t = new Track(0.08f).Tone(Wave.Triangle, 520, 700, 0.06f, 0.16f); break;
+                case Sound.Throw: t = new Track(0.3f).Hiss(Filter.Band, 500, 1700, 0.24f, 0.4f, 0, 2).Hiss(Filter.Band, 3400, 2800, 0.03f, 0.3f, 0, 5); break;
+                case Sound.Burst: t = new Track(0.8f).Hiss(Filter.Low, 3200, 110, 0.6f, 1.3f).Tone(Wave.Sine, 170, 38, 0.45f, 1).Hiss(Filter.Band, 1400, 420, 0.5f, 0.5f, 0.06f); break;
+                case Sound.Boom: t = new Track(1.6f).Hiss(Filter.Low, 420, 45, 1.5f, 1.1f, 0, 0.7f).Tone(Wave.Sine, 62, 26, 1.1f, 0.9f, 0, 0.02f); break;
+                case Sound.Step: t = new Track(0.12f).Hiss(Filter.Low, 620, 160, 0.1f, 0.8f).Tone(Wave.Sine, 130, 62, 0.08f, 0.5f); break;
+                case Sound.Wipe:
+                    t = new Track(1.1f);
+                    for (var i = 0; i < 4; i++) t.Hiss(Filter.Band, i % 2 == 0 ? 900 : 1500, i % 2 == 0 ? 1700 : 800, 0.24f, 0.3f, i * 0.26f, 1.4f);
+                    break;
+                case Sound.Healed: t = new Track(0.5f).Chord(Wave.Sine, new[] { 523f, 784, 1047 }, 0.34f, 0.24f, 0.07f); break;
+                case Sound.Move: t = new Track(0.8f).Tone(Wave.Square, 2350, 2250, 0.16f, 0.07f).Tone(Wave.Square, 2350, 2500, 0.42f, 0.08f, 0.22f).Hiss(Filter.Band, 2600, 2300, 0.6f, 0.14f, 0, 5); break;
                 case Sound.Win: t = new Track(1f).Chord(Wave.Triangle, new[] { 523f, 659, 784, 1047 }, 0.5f, 0.24f, 0.14f); break;
                 default: t = new Track(1f).Chord(Wave.Triangle, new[] { 392f, 330, 262, 196 }, 0.5f, 0.24f, 0.14f); break;
             }

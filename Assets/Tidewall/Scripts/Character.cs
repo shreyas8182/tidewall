@@ -13,6 +13,8 @@ namespace Tidewall.Game
         /// <summary>Kick from firing and flinch from a hit. Both start at 1 and fade.</summary>
         public float Recoil, Hit;
         public float Down, Reload, Time;
+        /// <summary>0 still, 1 sprinting. Stride is the running cycle in radians.</summary>
+        public float Run, Stride;
     }
 
     /// <summary>Poses a whole body from a few numbers. Feet stay planted; arms always reach the marker.</summary>
@@ -69,9 +71,13 @@ namespace Tidewall.Game
 
             bones[Hips].localPosition = new Vector3(0.02f * Mathf.Sin(t * 0.9f) * rise, Mathf.Lerp(0.33f, 0.885f, rise) - down * 0.42f + breathe,
                 -(Mathf.Lerp(0.1f, 0.04f, rise) + p.Hit * 0.07f + down * 0.16f));
+            if (p.Run > 0)
+                bones[Hips].localPosition = Vector3.Lerp(bones[Hips].localPosition, new Vector3(0, 0.80f + Mathf.Abs(Mathf.Sin(p.Stride)) * 0.055f, 0), p.Run);
             bones[Hips].localRotation = Turn(Mathf.Lerp(-0.35f, -0.08f, rise) - lunge, yaw * 0.45f + 0.32f * rise, 0);
             var lean = Mathf.Lerp(-0.52f, -0.1f, rise) + p.Hit * 0.28f + down * 0.35f;
-            bones[Spine].localRotation = Turn(lean * 0.5f, yaw * 0.2f - 0.1f * rise, p.Hit * 0.1f);
+            lean = Mathf.Lerp(lean, -0.42f, p.Run);
+            var twist = Mathf.Sin(p.Stride) * 0.16f * p.Run;
+            bones[Spine].localRotation = Turn(lean * 0.5f, yaw * 0.2f - 0.1f * rise + twist, p.Hit * 0.1f);
             bones[Chest].localRotation = Turn(lean * 0.5f + breathe * 0.8f, yaw * 0.35f - 0.12f * rise, p.Hit * 0.12f);
             bones[Neck].localRotation = Turn(-lean * 0.5f, 0, 0);
 
@@ -116,8 +122,14 @@ namespace Tidewall.Game
             for (var s = 1; s >= -1; s -= 2)
             {
                 var foot = transform.TransformPoint(Mathf.Lerp(0.17f, 0.13f, rise) * s, 0.085f, s > 0 ? -Mathf.Lerp(0.22f, 0.2f, rise) : 0.12f);
+                if (p.Run > 0)
+                {
+                    var cycle = p.Stride + (s > 0 ? 0 : Mathf.PI);
+                    var step = transform.TransformPoint(0.09f * s, 0.085f + Mathf.Max(0, Mathf.Cos(cycle)) * 0.27f, Mathf.Sin(cycle) * 0.42f - 0.04f);
+                    foot = Vector3.Lerp(foot, step, p.Run);
+                }
                 Reach(s > 0 ? LegR : LegL, s > 0 ? ShinR : ShinL, Thigh, Shin, foot, Dir(0.35f * s, 0, 1));
-                bones[s > 0 ? FootR : FootL].rotation = root * Turn(0, s > 0 ? -0.45f : 0.1f, 0);
+                bones[s > 0 ? FootR : FootL].rotation = root * Turn(0, (s > 0 ? -0.45f : 0.1f) * (1 - p.Run), 0);
             }
         }
 

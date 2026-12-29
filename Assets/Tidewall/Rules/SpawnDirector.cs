@@ -37,6 +37,14 @@ namespace Tidewall.Rules
             }
         }
 
+        /// <summary>Everyone falls back, for when the player runs to new cover.</summary>
+        public void Retreat()
+        {
+            Array.Clear(Rivals, 0, Rivals.Length);
+            queue.Clear();
+            lastSpot = -1;
+        }
+
         /// <summary>Drops the ferry's extra Sharpshooter at the end of the pier.</summary>
         public void DropSharpshooter() =>
             Rivals[FerrySpot] = new Rival(RivalType.Sharpshooter, FerrySpot, random, emit, true);
@@ -45,6 +53,7 @@ namespace Tidewall.Rules
         public IReadOnlyList<int> Step(double dt, double time, bool playerExposed, bool holdFire)
         {
             var phase = Config.Phases[PhaseIndex(time)];
+            var mayAim = time < Config.Rivals.EaseIn ? 1 : Config.Rivals.MaxAiming;
             fired.Clear();
 
             for (var spot = 0; spot < Rivals.Length; spot++)
@@ -53,7 +62,7 @@ namespace Tidewall.Rules
                 if (rival == null) continue;
                 var context = new RivalContext
                 {
-                    MayAim = Aiming < Config.Rivals.MaxAiming, HoldFire = holdFire, PlayerExposed = playerExposed, Hide = phase.Hide,
+                    MayAim = Aiming < mayAim, HoldFire = holdFire, PlayerExposed = playerExposed, Hide = phase.Hide,
                 };
                 if (rival.Step(dt, context)) fired.Add(spot);
                 if (rival.State != RivalState.Down || rival.Time < Config.Rivals.DownTime) continue;
@@ -83,7 +92,7 @@ namespace Tidewall.Rules
             if (free.Count > 1) free.Remove(lastSpot);
             var spot = free[random.Index(free.Count)];
             lastSpot = spot;
-            Rivals[spot] = new Rival(Pick(phase), spot, random, emit);
+            Rivals[spot] = new Rival(Pick(phase), spot, random, emit, false, phase.AimScale);
         }
 
         private RivalType Pick(Phase phase)

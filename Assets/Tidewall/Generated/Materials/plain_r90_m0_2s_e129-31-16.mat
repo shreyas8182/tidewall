@@ -38,9 +38,11 @@ Material:
     m_Ints: []
     m_Floats:
     - _BumpScale: 1
+    - _Camo: 0
     - _Cull: 0
     - _Metallic: 0
     - _Roughness: 0.9
+    - _Wet: 0
     m_Colors:
     - _EmissionColor: {r: 0.129, g: 0.031, b: 0.016, a: 1}
   m_BuildTextureStacks: []

@@ -112,16 +112,20 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
-        public void RiskBonusOnlyWhileAimingThenRookieIsDown()
+        public void RookieTakesTwoBodyHitsAndRiskPaysOnlyWhileAiming()
         {
             var round = NewRound(2);
             StandUp(round);
             var rival = Place(round, RivalType.Rookie);
             Fire(round, ShotTarget.Rival(0, HitZone.Body));
             Assert.That(round.Scoring.Score, Is.EqualTo(150));
+            Assert.That(rival.State, Is.EqualTo(RivalState.Aiming));
+            rival.State = RivalState.Firing;
+            Fire(round, ShotTarget.Rival(0, HitZone.Body));
+            Assert.That(round.Scoring.Score, Is.EqualTo(150 + 125));
             Assert.That(rival.State, Is.EqualTo(RivalState.Down));
             Fire(round, ShotTarget.Rival(0, HitZone.Body));
-            Assert.That(round.Scoring.Score, Is.EqualTo(150));
+            Assert.That(round.Scoring.Score, Is.EqualTo(150 + 125));
             Assert.That(round.Scoring.Streak, Is.Zero);
         }
 
@@ -138,6 +142,103 @@ namespace Tidewall.Rules.Tests
             Fire(round, ShotTarget.Rival(0, HitZone.Head));
             Assert.That(rival.State, Is.EqualTo(RivalState.Down));
             Assert.That(round.Scoring.Score, Is.EqualTo(200 + 250));
+        }
+
+        [Test]
+        public void OneHeadshotDownsARookieAndAWoundSpoilsItsAim()
+        {
+            var round = NewRound(2);
+            StandUp(round);
+            var rival = Place(round, RivalType.Rookie);
+            rival.Time = 1.2;
+            Fire(round, ShotTarget.Rival(0, HitZone.Body));
+            Assert.That(rival.Time, Is.EqualTo(0.7).Within(1e-9));
+            rival = Place(round, RivalType.Rookie);
+            Fire(round, ShotTarget.Rival(0, HitZone.Head));
+            Assert.That(rival.State, Is.EqualTo(RivalState.Down));
+        }
+
+        [Test]
+        public void GrenadesReachHidingRivalsAndRunOut()
+        {
+            var round = NewRound(2);
+            var rival = Place(round, RivalType.Shield, RivalState.Hidden);
+            Assert.That(round.Player.TryThrow(), Is.True);
+            Assert.That(round.Player.TryThrow(), Is.False, "too soon");
+            round.Explode(new[] { 0, 1 });
+            Assert.That(rival.State, Is.EqualTo(RivalState.Down));
+            Assert.That(round.Scoring.Score, Is.EqualTo(100));
+            round.Player.Step(1);
+            Assert.That(round.Player.TryThrow(), Is.True);
+            round.Player.Step(1);
+            Assert.That(round.Player.TryThrow(), Is.False, "none left");
+        }
+
+        [Test]
+        public void WipingInCoverGivesHealthOnceAndStandingUpCancelsIt()
+        {
+            var p = NewRound(1).Player;
+            p.RequestWipe();
+            Assert.That(p.Wiping, Is.False, "full health");
+            p.Health = 2;
+            p.RequestWipe();
+            p.SetPeek(true);
+            p.Step(0.1);
+            Assert.That(p.Wiping, Is.False);
+            Assert.That(p.Wipes, Is.EqualTo(1));
+            p.SetPeek(false);
+            p.Step(0.2);
+            p.RequestWipe();
+            p.Step(1.2);
+            Assert.That(p.Health, Is.EqualTo(4));
+            p.RequestWipe();
+            Assert.That(p.Wiping, Is.False, "none left");
+        }
+
+        [Test]
+        public void RunsToNewCoverTwiceSafelyWithNoRivals()
+        {
+            var round = NewRound(3);
+            int starts = 0, ends = 0;
+            while (!round.Over)
+            {
+                round.Player.Health = 5;
+                round.Player.SetPeek(true);
+                round.Step(Dt);
+                foreach (var e in round.Drain())
+                {
+                    if (e.Type == EventType.MoveStart) starts++;
+                    if (e.Type == EventType.MoveDone) ends++;
+                    if (round.Moving && e.Type == EventType.PlayerHit) Assert.Fail("hit while running");
+                }
+                if (!round.Moving) continue;
+                Assert.That(round.Player.WantsPeek, Is.False);
+                Assert.That(round.Director.Rivals, Is.All.Null);
+            }
+            Assert.That((starts, ends, round.Stage), Is.EqualTo((2, 2, 2)));
+        }
+
+        [Test]
+        public void HitsNeverLandCloserThanTheMercyTime()
+        {
+            for (uint seed = 0; seed < 20; seed++)
+            {
+                var round = NewRound(seed);
+                double last = -9;
+                while (!round.Over)
+                {
+                    round.Player.Health = 5;
+                    round.Player.SetPeek(true);
+                    round.Step(Dt);
+                    foreach (var e in round.Drain())
+                    {
+                        if (e.Type != EventType.PlayerHit) continue;
+                        Assert.That(round.Time - last, Is.GreaterThanOrEqualTo(Config.Player.Mercy - 0.02));
+                        last = round.Time;
+                    }
+                }
+                Assert.That(last, Is.GreaterThan(0));
+            }
         }
 
         [Test]

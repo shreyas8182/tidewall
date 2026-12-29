@@ -23,13 +23,15 @@ namespace Tidewall.Rules
         /// <summary>Seconds spent in the current state.</summary>
         public double Time;
         public int Health { get; private set; }
+        public int MaxHealth => stats.Health;
 
         private readonly SeededRandom random;
         private readonly Action<GameEvent> emit;
         private readonly RivalStats stats;
+        private readonly double aim;
         private double wait;
 
-        public Rival(RivalType type, int spot, SeededRandom random, Action<GameEvent> emit, bool extra = false)
+        public Rival(RivalType type, int spot, SeededRandom random, Action<GameEvent> emit, bool extra = false, double aimScale = 1)
         {
             Type = type;
             Spot = spot;
@@ -38,6 +40,7 @@ namespace Tidewall.Rules
             this.emit = emit;
             stats = Config.Rivals.Of(type);
             Health = stats.Health;
+            aim = stats.Aim * aimScale;
             wait = random.Between(Config.Rivals.FirstHide);
             emit(new GameEvent { Type = EventType.RivalSpawn, Spot = spot, Rival = type });
         }
@@ -61,14 +64,18 @@ namespace Tidewall.Rules
         public bool Exposed => Exposure > 0.35;
         public bool HoldsAimSlot => State == RivalState.Rising || State == RivalState.Aiming;
         /// <summary>0 to 1 while the warning glint grows.</summary>
-        public double AimProgress => State == RivalState.Aiming ? Math.Min(1, Time / stats.Aim) : 0;
+        public double AimProgress => State == RivalState.Aiming ? Math.Min(1, Time / aim) : 0;
 
         /// <summary>Returns true if this hit put the rival out.</summary>
         public bool Damage(int amount)
         {
             if (State == RivalState.Down) return false;
             Health -= amount;
-            if (Health > 0) return false;
+            if (Health > 0)
+            {
+                if (State == RivalState.Aiming) Time = Math.Max(0, Time - Config.Rivals.Flinch);
+                return false;
+            }
             Go(RivalState.Down);
             return true;
         }
@@ -88,7 +95,7 @@ namespace Tidewall.Rules
                     emit(new GameEvent { Type = EventType.RivalAim, Spot = Spot, Rival = Type });
                     break;
                 case RivalState.Aiming:
-                    if (Time < stats.Aim || ctx.HoldFire) break;
+                    if (Time < aim || ctx.HoldFire) break;
                     Go(RivalState.Firing);
                     emit(new GameEvent { Type = EventType.RivalFire, Spot = Spot, Rival = Type, AtPlayer = ctx.PlayerExposed });
                     return true;

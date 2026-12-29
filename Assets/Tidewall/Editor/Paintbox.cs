@@ -34,7 +34,35 @@ namespace Tidewall.Editor
             Save("rival_flag", 340, 200, Flag);
             Save("drum_label", 1024, 128, Label);
             Save("waves", 512, 512, Waves());
+            Save("burlap_diff", 512, 512, (x, y) => { var h = Burlap(x, y); var s = Stain(x, y); return new Color(h * s, h * s * 0.97f, h * s * 0.92f, 1); });
+            Save("burlap_nor", 512, 512, (x, y) =>
+            {
+                float dx = Burlap(x + 1, y) - Burlap(x - 1, y), dy = Burlap(x, y + 1) - Burlap(x, y - 1);
+                var n = new Vector3(-dx * 1.6f, -dy * 1.6f, 1).normalized;
+                return new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1);
+            });
             AssetDatabase.Refresh();
+        }
+
+        /// <summary>Coarse over-and-under weave with uneven threads. Repeats every 512 pixels.</summary>
+        private static float Burlap(float x, float y)
+        {
+            const float tau = Mathf.PI * 2, count = 40;
+            float wobble = Mathf.Sin(y / 512 * tau * 3) * 0.12f, drift = Mathf.Sin(x / 512 * tau * 4) * 0.12f;
+            float u = Mathf.Repeat(x / 512 + 1, 1) * count + wobble, v = Mathf.Repeat(y / 512 + 1, 1) * count + drift;
+            float across = Mathf.Abs(Mathf.Sin(u * Mathf.PI)), along = Mathf.Abs(Mathf.Sin(v * Mathf.PI));
+            var over = (Mathf.FloorToInt(u) + Mathf.FloorToInt(v)) % 2 == 0;
+            var thread = over ? Mathf.Pow(across, 0.6f) * (0.7f + 0.3f * along) : Mathf.Pow(along, 0.6f) * (0.7f + 0.3f * across);
+            var thick = 0.88f + 0.12f * Mathf.Sin((over ? Mathf.Floor(u) * 2.4f : Mathf.Floor(v) * 3.7f));
+            return 0.28f + 0.72f * thread * thick;
+        }
+
+        private static float Stain(float x, float y)
+        {
+            const float tau = Mathf.PI * 2;
+            float u = x / 512 * tau, v = y / 512 * tau;
+            var n = Mathf.Sin(u * 2 + Mathf.Sin(v * 3) * 1.4f) * Mathf.Sin(v * 2 + Mathf.Sin(u * 2 + 1) * 1.7f) + 0.5f * Mathf.Sin(u * 5 + Mathf.Sin(v * 4 + 2) * 2) * Mathf.Sin(v * 6 + 1);
+            return Mathf.Clamp(0.84f + n * 0.2f, 0.45f, 1);
         }
 
         private static Color Hex(int c) => new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255);

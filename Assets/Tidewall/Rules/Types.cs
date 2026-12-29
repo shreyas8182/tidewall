@@ -27,6 +27,7 @@ namespace Tidewall.Rules
     {
         Shot, DryFire, ReloadStart, ReloadDone, RivalSpawn, RivalAim, RivalFire, RivalHit, ShieldBlock,
         ComboReset, PlayerHit, BoatSpawn, BoatHit, FerryDrop, PhaseChange, FinalPhase, End,
+        MoveStart, MoveDone, GrenadeThrow, WipeStart, WipeDone,
     }
 
     /// <summary>Something that happened during a step. Only the fields that suit the type are set.</summary>
@@ -48,6 +49,8 @@ namespace Tidewall.Rules
         public bool Downed;
         /// <summary>RivalHit: caused by the barge's barrel, not by a direct shot.</summary>
         public bool ByBarrel;
+        /// <summary>RivalHit: caught by a paint grenade.</summary>
+        public bool ByGrenade;
         /// <summary>RivalFire: the shot reached the player instead of the wall.</summary>
         public bool AtPlayer;
         /// <summary>End: the clock ran out, so the player survived.</summary>

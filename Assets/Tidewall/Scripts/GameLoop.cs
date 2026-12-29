@@ -11,6 +11,8 @@ namespace Tidewall.Game
     {
         private const float HowToSeconds = 15, ResultsIdle = 60, MaxFrame = 0.1f;
 
+        private const string ViewKey = "tidewall.shoulder";
+
         private enum State { Title, HowTo, Count, Play, Ending, Results }
 
         public RoundView view;
@@ -37,7 +39,7 @@ namespace Tidewall.Game
             scores = new Leaderboard();
             hud = new Hud(document.rootVisualElement, visorSplats);
             view.Init(hud, sfx);
-            savedView = PlayerPrefs.GetInt("tidewall.third", 0) == 1;
+            savedView = PlayerPrefs.GetInt(ViewKey, 1) == 1;
             ShowTitle();
         }
 
@@ -51,6 +53,7 @@ namespace Tidewall.Game
             hud.ShowRound(false);
             hud.Title(scores, () => { sfx.Quiet = false; sfx.Play(Sound.Click); ShowHowTo(); }, () => Screen.fullScreen = !Screen.fullScreen);
             rig.ShakeScale = 0.4f;
+            rig.Third = true;
             sfx.Quiet = false;
             sfx.Music(0);
             sfx.Quiet = true;
@@ -168,6 +171,8 @@ namespace Tidewall.Game
                     if ((left -= dt) <= 0) ShowResults(0, scores.Qualifies(round.Scoring.Score));
                     break;
                 case State.Results:
+                    hud.TypeInitials(Keyboard.current);
+                    if (state != State.Results) break;
                     if (Keyboard.current?.anyKey.isPressed == true || Pointer.current?.delta.ReadValue().sqrMagnitude > 0) left = ResultsIdle;
                     if ((left -= dt) <= 0) ShowTitle(); // ready for the next person in line
                     break;
@@ -191,6 +196,13 @@ namespace Tidewall.Game
                 view.Aim = aim;
                 view.Fire(round);
             }
+            if (state == State.Play && (Keyboard.current?.gKey.wasPressedThisFrame == true || mouse?.middleButton.wasPressedThisFrame == true || hud.TapThrow))
+            {
+                view.Aim = aim;
+                view.Throw(round);
+            }
+            if (Keyboard.current?.qKey.wasPressedThisFrame == true || hud.TapWipe) round.Player.RequestWipe();
+            hud.TapThrow = hud.TapWipe = false;
             var events = round.Drain();
             view.Handle(round, events);
             if (!round.Over) return;
@@ -213,18 +225,18 @@ namespace Tidewall.Game
         {
             var at = Mouse.current?.position.ReadValue();
             if (Touchscreen.current != null)
-                foreach (var t in Touchscreen.current.touches) if (t.press.isPressed && !OnPeekButton(t.position.ReadValue())) at = t.position.ReadValue();
+                foreach (var t in Touchscreen.current.touches) if (t.press.isPressed && !OnButton(t.position.ReadValue())) at = t.position.ReadValue();
             if (at.HasValue) aim = new Vector2(Mathf.Clamp(at.Value.x / Screen.width * 2 - 1, -1, 1), Mathf.Clamp(at.Value.y / Screen.height * 2 - 1, -1, 1));
         }
 
         private bool TouchShot() => Touchscreen.current != null
-            && Touchscreen.current.touches.Any(t => t.press.wasPressedThisFrame && !OnPeekButton(t.position.ReadValue()));
+            && Touchscreen.current.touches.Any(t => t.press.wasPressedThisFrame && !OnButton(t.position.ReadValue()));
 
-        private bool OnPeekButton(Vector2 at)
+        private bool OnButton(Vector2 at)
         {
             var root = document.rootVisualElement;
             var p = new Vector2(at.x / Screen.width * root.resolvedStyle.width, (1 - at.y / Screen.height) * root.resolvedStyle.height);
-            return hud.PeekButton.resolvedStyle.display == DisplayStyle.Flex && hud.PeekButton.worldBound.Contains(p);
+            return hud.Covers(p);
         }
 
         private void Keys()
@@ -236,7 +248,7 @@ namespace Tidewall.Game
             if (k.vKey.wasPressedThisFrame && !typing && state != State.Title)
             {
                 rig.Third = savedView = !rig.Third;
-                PlayerPrefs.SetInt("tidewall.third", savedView ? 1 : 0);
+                PlayerPrefs.SetInt(ViewKey, savedView ? 1 : 0);
             }
             if (k.rKey.wasPressedThisFrame && state == State.Play && !paused) round.Player.RequestReload();
             if (k.escapeKey.wasPressedThisFrame)
@@ -254,7 +266,11 @@ namespace Tidewall.Game
         private void Demo(float dt)
         {
             clock += dt;
-            if ((cut += dt) > 14) { cut = 0; rig.Third = !rig.Third; }
+            if ((cut += dt) > 11)
+            {
+                cut = 0;
+                if (view.Throw(round)) round.Player.Grenades++; // the demo never runs out of these either
+            }
             var located = view.Locate(bot.Target, out var point);
             var goal = located ? (Vector2)rig.Project(point) : new Vector2(Mathf.Sin(clock * 0.5f) * 0.35f, Mathf.Sin(clock * 0.8f) * 0.08f);
             aim = Vector2.Lerp(aim, goal, World.Damp(9, dt));

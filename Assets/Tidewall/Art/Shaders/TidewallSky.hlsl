@@ -28,10 +28,10 @@ float3 TwSkyBase(float3 dir)
     float towards = saturate(dot(dir, _TwSunDirection));
     float side = dot(normalize(dir.xz + 1e-5), normalize(_TwSunDirection.xz)) * 0.5 + 0.5;
 
-    float3 zenith = lerp(float3(0.10, 0.20, 0.42), float3(0.09, 0.10, 0.27), _TwDusk);
-    float3 mid = lerp(float3(0.42, 0.50, 0.62), float3(0.48, 0.30, 0.42), _TwDusk);
-    float3 low = lerp(lerp(float3(0.62, 0.52, 0.50), float3(0.46, 0.27, 0.36), _TwDusk),
-                      lerp(float3(1.30, 0.78, 0.40), float3(1.45, 0.52, 0.20), _TwDusk), pow(side, 2.5));
+    float3 zenith = lerp(float3(0.07, 0.13, 0.25), float3(0.06, 0.06, 0.16), _TwDusk);
+    float3 mid = lerp(float3(0.19, 0.24, 0.32), float3(0.23, 0.14, 0.21), _TwDusk);
+    float3 low = lerp(lerp(float3(0.46, 0.38, 0.35), float3(0.36, 0.20, 0.25), _TwDusk),
+                      lerp(float3(1.25, 0.70, 0.32), float3(1.40, 0.44, 0.14), _TwDusk), pow(side, 2.5));
     float3 c = lerp(low, mid, smoothstep(0.0, 0.24, up));
     c = lerp(c, zenith, smoothstep(0.10, 0.75, up));
 
@@ -45,11 +45,12 @@ float3 TwSkyClouds(float3 dir, float3 c, float time)
     float up = abs(dir.y);
     float2 p = dir.xz / (up + 0.12) * 0.95 + time * float2(0.004, 0.002);
     float n = TwFbm(p * float2(1.0, 2.1));
-    float cover = smoothstep(0.50, 0.74, n) * smoothstep(0.03, 0.16, up) * 0.75;
+    // Heavy, torn cloud with thin gaps. The sun stays in a clearer band near the horizon.
+    float cover = smoothstep(0.30, 0.55, n + TwNoise(p * 0.45 + 9.0) * 0.22 - 0.05) * smoothstep(0.05, 0.24, up) * 0.94;
     float lit = saturate((n - TwFbm((p + normalize(_TwSunDirection.xz) * 0.09) * float2(1.0, 2.1))) * 3.5 + 0.5);
     float towards = pow(saturate(dot(dir, _TwSunDirection)), 3.0);
-    float3 shade = lerp(float3(0.50, 0.44, 0.50), float3(0.36, 0.22, 0.34), _TwDusk);
-    float3 glow = lerp(float3(1.15, 0.84, 0.62), float3(1.35, 0.52, 0.30), _TwDusk) * (0.85 + towards * 0.9);
+    float3 shade = lerp(float3(0.080, 0.082, 0.100), float3(0.070, 0.045, 0.070), _TwDusk);
+    float3 glow = lerp(float3(0.56, 0.38, 0.25), float3(0.78, 0.25, 0.12), _TwDusk) * (0.34 + towards * 2.0);
     return lerp(c, lerp(shade, glow, lit), cover);
 }
 #endif

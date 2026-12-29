@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Tidewall.Rules;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Tidewall.Game
@@ -28,6 +29,15 @@ namespace Tidewall.Game
         public bool TouchPeek { get; private set; }
 
         private readonly Texture2D[] splats;
+        private readonly VisualElement flash;
+        private readonly VisualElement[] bars = new VisualElement[4], fills = new VisualElement[4];
+        private readonly Label grenades, wipes;
+        private readonly VisualElement grenadeChip, wipeChip;
+        private float flashLeft;
+
+        /// <summary>Set when the grenade or towel button is tapped. The game loop reads and clears them.</summary>
+        public bool TapThrow { get; set; }
+        public bool TapWipe { get; set; }
 
         public Hud(VisualElement root, Texture2D[] splats)
         {
@@ -36,7 +46,14 @@ namespace Tidewall.Game
             root.AddToClassList("root-font");
             root.pickingMode = PickingMode.Ignore;
             visor = Add(root, "fill");
+            flash = Add(root, "fill");
+            flash.style.opacity = 0;
             round = Add(root, "fill");
+            for (var i = 0; i < bars.Length; i++)
+            {
+                bars[i] = Add(round, "rival-bar");
+                fills[i] = Add(bars[i], "rival-fill");
+            }
 
             var left = Add(round, "top-left");
             var row = Add(left, "row");
@@ -56,6 +73,10 @@ namespace Tidewall.Game
             ammoText = Text(ammoBox, "", "ammo-text");
             row = Add(ammoBox, "row", "right");
             for (var i = 0; i < shots.Length; i++) shots[i] = Add(row, "shot");
+
+            var items = Add(round, "bottom-left");
+            (grenadeChip, grenades) = Item(items, "G", "Grenade", () => TapThrow = true);
+            (wipeChip, wipes) = Item(items, "Q", "Wipe clean", () => TapWipe = true);
 
             callout = Text(Add(round, "callout-row"), "", "callout");
             cross = Add(round, "cross");
@@ -87,6 +108,40 @@ namespace Tidewall.Game
             return e;
         }
 
+        private static (VisualElement, Label) Item(VisualElement parent, string key, string name, Action tap)
+        {
+            var chip = Add(parent, "item");
+            chip.pickingMode = PickingMode.Position;
+            chip.RegisterCallback<PointerDownEvent>(e => { if (e.pointerType != UnityEngine.UIElements.PointerType.mouse) tap(); });
+            Text(chip, key, "key");
+            Text(chip, name, "item-name");
+            return (chip, Text(chip, "0", "item-count"));
+        }
+
+        /// <summary>True when a touch at this panel position is on a button and not on the pier.</summary>
+        public bool Covers(Vector2 at) => PeekButton.resolvedStyle.display == DisplayStyle.Flex
+            && (PeekButton.worldBound.Contains(at) || grenadeChip.worldBound.Contains(at) || wipeChip.worldBound.Contains(at));
+
+        /// <summary>Health over a rival's head. Alpha 0 hides it.</summary>
+        public void RivalBar(int spot, Vector3 at, float health, float alpha)
+        {
+            bars[spot].style.opacity = alpha;
+            if (alpha <= 0) return;
+            var p = OnPanel(at);
+            bars[spot].style.translate = new Translate(p.x, p.y);
+            fills[spot].style.width = Length.Percent(health * 100);
+            fills[spot].style.backgroundColor = health > 0.6f ? World.Hex(0x6fe06a) : World.Hex(0xffb038);
+        }
+
+        /// <summary>Tints the whole screen for a moment, for a burst close by.</summary>
+        public void Flash(Color color, float strength)
+        {
+            flash.style.backgroundColor = color;
+            flashLeft = strength;
+        }
+
+        public void CleanVisor() { foreach (var b in blots) b.Age = Mathf.Max(b.Age, 2.2f); }
+
         private static Button Press(VisualElement parent, string text, bool primary, Action action)
         {
             var b = new Button(action) { text = text };
@@ -106,6 +161,9 @@ namespace Tidewall.Game
             pops.Clear();
             blots.Clear();
             visor.Clear();
+            flashLeft = 0;
+            flash.style.opacity = 0;
+            foreach (var b in bars) b.style.opacity = 0;
         }
 
         public void Callout(string text, Tone tone)
@@ -159,8 +217,15 @@ namespace Tidewall.Game
             var s = r.Scoring;
             for (var i = 0; i < pips.Length; i++) pips[i].EnableInClassList("off", i >= p.Health);
             for (var i = 0; i < shots.Length; i++) shots[i].EnableInClassList("off", i >= p.Ammo);
-            ammoText.text = p.Reloading ? "Reloading" : p.Ammo == 0 ? "Duck to reload" : p.Ammo <= 2 ? "Low ammo" : "";
+            ammoText.text = p.Running ? "" : p.Wiping ? "Wiping" : p.Reloading ? "Reloading" : p.Ammo == 0 ? "Duck to reload" : p.Ammo <= 2 ? "Low ammo" : "";
             ammoText.EnableInClassList("empty", p.Ammo == 0 && !p.Reloading);
+            grenades.text = p.Grenades.ToString();
+            wipes.text = p.Wipes.ToString();
+            grenadeChip.EnableInClassList("used", p.Grenades == 0 || p.Running);
+            wipeChip.EnableInClassList("used", p.Wipes == 0 || p.Health >= Config.Player.Health || p.Running);
+            cross.style.opacity = p.Running ? 0 : 1;
+            flashLeft = Mathf.Max(0, flashLeft - dt * 0.9f);
+            flash.style.opacity = flashLeft;
             shownScore = Mathf.Abs(s.Score - shownScore) < 2 ? s.Score : Mathf.Lerp(shownScore, s.Score, World.Damp(14, dt));
             score.text = Points(shownScore);
             combo.EnableInClassList("on", s.Multiplier > 1);
@@ -185,7 +250,7 @@ namespace Tidewall.Game
             cross.style.translate = new Translate(at.x, at.y);
             gap = (1 - (float)p.Peek) * 9;
             low = !p.IsUp;
-            ring = p.Reloading ? 1 - (float)(p.ReloadLeft / Config.Player.ReloadTime) : 0;
+            ring = p.Reloading ? 1 - (float)(p.ReloadLeft / Config.Player.ReloadTime) : p.Wiping ? 1 - (float)(p.WipeLeft / Config.Player.WipeTime) : 0;
             markerAge += dt;
             cross.MarkDirtyRepaint();
 
@@ -285,12 +350,12 @@ namespace Tidewall.Game
             var s = Open("fill", "title-screen");
             var left = Add(s, "title-left");
             Text(left, "TIDEWALL", "logo");
-            Text(left, "Peek over the wall, splat the rivals, duck before they splat you. You have 90 seconds and five hits.", "pitch");
+            Text(left, "Hold the pier for 90 seconds. Peek, splat the rivals, duck before they fire, and run when it is time to move.", "pitch");
             var row = Add(left, "row");
             Press(row, "Play", true, play);
             Press(row, "Full screen", false, fullScreen);
             var keys = Add(left, "row", "keys");
-            foreach (var (key, use) in new[] { ("Space", "peek"), ("Click", "shoot"), ("R", "reload"), ("V", "view"), ("M", "sound") })
+            foreach (var (key, use) in new[] { ("Space", "peek"), ("Click", "shoot"), ("G", "grenade"), ("Q", "wipe clean"), ("R", "reload"), ("V", "view"), ("M", "sound") })
             {
                 Text(keys, key, "key");
                 Text(keys, use, "key-use");
@@ -307,7 +372,7 @@ namespace Tidewall.Game
             foreach (var (title, text) in new[]
             {
                 ("Hold Space to peek", "Or hold the right mouse button. Let go to duck. You reload in cover."),
-                ("Click to shoot", "Heads score double. Every hit in a row raises your multiplier."),
+                ("Click to shoot", "One headshot takes a rival out. Body hits take two. Hits in a row raise your multiplier."),
                 ("Duck on the glint", "A flash and a chime mean a rival is about to fire. Hit them then for +50."),
             })
             {
@@ -316,6 +381,8 @@ namespace Tidewall.Game
                 Text(step, text, "body");
             }
             var boats = Add(card, "boats");
+            Text(boats, "<color=#5ee2e9>G</color>  throws a paint grenade, even from cover. It reaches rivals who are hiding", "body");
+            Text(boats, "<color=#5ee2e9>Q</color>  wipes off paint while you are ducked, for two health. You have one towel", "body");
             Text(boats, "<color=#ffd257>Gold boat</color>  500 points", "body");
             Text(boats, "<color=#ff7db6>Paint barge</color>  shoot the barrel to splat every exposed rival", "body");
             Text(boats, "<color=#ff8d7a>Ferry</color>  hit its flag to stop a Sharpshooter", "body");
@@ -333,6 +400,26 @@ namespace Tidewall.Game
         }
 
         /// <summary>Save is null when the score did not make the board, or is already saved.</summary>
+        private TextField initialsField;
+        private Action submitInitials;
+
+        /// <summary>Types into the initials box from the keyboard. Unity's own text field misses letters in some browsers.</summary>
+        public void TypeInitials(Keyboard keys)
+        {
+            if (keys == null || initialsField == null || initialsField.panel == null || !initialsField.isReadOnly) return;
+            foreach (var key in keys.allKeys)
+            {
+                if (key == null || !key.wasPressedThisFrame) continue;
+                var code = key.keyCode;
+                var text = initialsField.value;
+                if (code == Key.Backspace) initialsField.value = text.Length > 0 ? text.Substring(0, text.Length - 1) : "";
+                else if (code == Key.Enter || code == Key.NumpadEnter) { submitInitials(); return; }
+                else if (code >= Key.A && code <= Key.Z) initialsField.value = text + (char)('A' + (code - Key.A));
+                else if (code >= Key.Digit1 && code <= Key.Digit9) initialsField.value = text + (char)('1' + (code - Key.Digit1));
+                else if (code == Key.Digit0) initialsField.value = text + "0";
+            }
+        }
+
         public void Results(Round r, Leaderboard board, int rank, string initials, Action<string> save, Action again, Action title)
         {
             var card = Add(Open("fill", "center", "dim"), "card", "results");
@@ -358,7 +445,10 @@ namespace Tidewall.Game
                 field.AddToClassList("initials");
                 field.RegisterValueChangedCallback(e => field.SetValueWithoutNotify(Leaderboard.Clean(e.newValue)));
                 void Submit() { if (field.value.Length > 0) save(field.value); }
-                field.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); Submit(); } }, TrickleDown.TrickleDown);
+                initialsField = field;
+                submitInitials = Submit;
+                field.isReadOnly = !Application.isMobilePlatform; // TouchScreenKeyboard.isSupported is true in desktop browsers too
+                if (!field.isReadOnly) field.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); Submit(); } }, TrickleDown.TrickleDown);
                 row.Add(field);
                 Press(row, "Save score", true, Submit);
                 field.schedule.Execute(() => field.Focus()).StartingIn(50);

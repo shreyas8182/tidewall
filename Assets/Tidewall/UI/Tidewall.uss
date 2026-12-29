@@ -9,7 +9,7 @@
 .top-left { position: absolute; left: 30px; top: 22px; }
 .pip { width: 34px; height: 10px; margin-right: 5px; border-radius: 2px; background-color: rgb(255, 90, 66); transition: background-color 0.25s, scale 0.25s; }
 .pip.off { background-color: rgba(11, 27, 34, 0.6); scale: 1 0.6; }
-.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key {
+.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key, .item-count {
     -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf");
 }
 .score { font-size: 46px; margin-top: 2px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
@@ -36,7 +36,7 @@
 .cross { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; }
 .count { font-size: 190px; opacity: 0; text-shadow: 0 3px 14px rgba(5, 16, 22, 0.6); }
 .pop { position: absolute; left: -100px; top: -20px; width: 200px; font-size: 33px; -unity-text-align: middle-center; white-space: nowrap; text-shadow: 0 1px 6px rgba(5, 16, 22, 0.8); }
-.peek { position: absolute; left: 34px; bottom: 34px; width: 132px; height: 132px; border-radius: 66px; font-size: 26px; -unity-text-align: middle-center; background-color: rgba(13, 127, 138, 0.8); }
+.peek { position: absolute; left: 34px; bottom: 96px; width: 132px; height: 132px; border-radius: 66px; font-size: 26px; -unity-text-align: middle-center; background-color: rgba(13, 127, 138, 0.8); }
 
 .title-screen { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 74px; }
 .title-left { width: 560px; }
@@ -86,3 +86,14 @@
 .initials { width: 110px; margin: 0 10px 0 0; font-size: 28px; }
 .initials > .unity-base-text-field__input { padding: 5px 10px; border-radius: 8px; border-width: 2px; border-color: rgb(20, 210, 220); background-color: rgb(6, 20, 26); color: white; -unity-text-align: middle-center; }
 .blot { position: absolute; }
+.bottom-left { position: absolute; left: 30px; bottom: 30px; flex-direction: row; }
+.item { flex-direction: row; align-items: center; margin-right: 10px; padding: 6px 12px 7px 8px; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); transition: opacity 0.2s; }
+.item .key { background-color: rgb(29, 66, 79); }
+.item-name { margin-right: 10px; }
+.item-count { font-size: 24px; color: rgb(94, 226, 233); }
+.item.used { opacity: 0.45; }
+.rival-bar { position: absolute; left: -26px; top: -6px; width: 52px; height: 6px; padding: 1px; border-radius: 3px; background-color: rgba(5, 16, 22, 0.8); opacity: 0; }
+.rival-fill { height: 4px; border-radius: 2px; }
+.keys { width: 640px; flex-wrap: wrap; }
+.keys .key { margin-bottom: 8px; }
+.keys .key-use { margin-bottom: 8px; }

@@ -117,10 +117,10 @@ namespace Tidewall.Editor
             return materials[name] = m;
         }
 
-        private static Material Look(Part p, string special = null)
+        private static Material Look(Part p, string special = null, float camo = 0, float wet = 0)
         {
             var glow = p.emission.Max() > 0;
-            var name = special ?? $"{(p.texture == "" ? "plain" : p.texture)}_r{p.roughness * 100:0}_m{p.metallic * 100:0}{(p.doubleSided ? "_2s" : "")}{(glow ? "_e" + string.Join("-", p.emission.Select(e => (e * 1000).ToString("0"))) : "")}";
+            var name = special ?? $"{(p.texture == "" ? "plain" : p.texture)}_r{p.roughness * 100:0}_m{p.metallic * 100:0}{(p.doubleSided ? "_2s" : "")}{(camo > 0 ? "_camo" : "")}{(wet > 0 ? "_wet" : "")}{(glow ? "_e" + string.Join("-", p.emission.Select(e => (e * 1000).ToString("0"))) : "")}";
             return Save(name, "Tidewall/Lit", m =>
             {
                 var cloth = p.texture == "denim_fabric";
@@ -130,6 +130,8 @@ namespace Tidewall.Editor
                     m.SetTexture("_ArmMap", Texture(p.texture + "_arm"));
                 }
                 m.SetTexture("_BumpMap", p.texture == "" ? null : Texture(p.texture + "_nor"));
+                m.SetFloat("_Camo", camo);
+                m.SetFloat("_Wet", wet);
                 m.SetFloat("_BumpScale", p.bump);
                 m.SetFloat("_Roughness", p.roughness);
                 m.SetFloat("_Metallic", p.metallic);
@@ -164,6 +166,7 @@ namespace Tidewall.Editor
             mesh.RecalculateTangents();
             if (p.skinned)
             {
+                mesh.SetUVs(1, mesh.vertices); // the resting body, for the camouflage
                 mesh.boneWeights = Enumerable.Range(0, n).Select(i => new BoneWeight
                 {
                     boneIndex0 = (int)bone[i * 4], boneIndex1 = (int)bone[i * 4 + 1], boneIndex2 = (int)bone[i * 4 + 2], boneIndex3 = (int)bone[i * 4 + 3],
@@ -203,7 +206,7 @@ namespace Tidewall.Editor
                 var part = Child($"{group}_{i}", o.transform, typeof(MeshFilter), typeof(MeshRenderer));
                 part.GetComponent<MeshFilter>().sharedMesh = MakeMesh(part.name, g.parts[i], null);
                 var r = part.GetComponent<MeshRenderer>();
-                r.sharedMaterial = Look(g.parts[i], special?.Invoke(g.parts[i]));
+                r.sharedMaterial = Look(g.parts[i], special?.Invoke(g.parts[i]), 0, group == "Dock" && g.parts[i].texture == "weathered_planks" ? 1 : 0);
                 r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
             return o;
@@ -216,6 +219,8 @@ namespace Tidewall.Editor
             var world = Child("World", null).transform;
             var dock = Model("Dock", world, true, p => p.emission.Max() > 0 ? "lamps" : null);
             foreach (var t in dock.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
+            Fortify.Build(Child("Forts", world).transform, SaveMesh, FortLook);
+            BuildSmoke(world);
             Model("Islands", world, false);
             BuildOcean(world);
             var sky = BuildSky(world);
@@ -224,7 +229,7 @@ namespace Tidewall.Editor
             view.sky = sky;
             view.rig = BuildCamera();
             view.effects = BuildEffects(view.transform);
-            view.blockers = groups["Dock"].bounds.Select(ToBounds).ToArray();
+            view.blockers = groups["Dock"].bounds.Select(ToBounds).Concat(Fortify.Blockers).ToArray();
             view.floating = Enumerable.Range(0, 4).Select(i =>
             {
                 var f = Model($"Float_{i}", world, false).transform;
@@ -245,7 +250,7 @@ namespace Tidewall.Editor
                     if (spot == 3 && type != 1) continue;
                     var c = spot == 0 ? first : Object.Instantiate(first, view.transform);
                     c.name = $"{name} {spot}";
-                    c.transform.SetPositionAndRotation(World.Cover[spot], Quaternion.LookRotation(-World.Cover[spot]));
+                    c.transform.SetPositionAndRotation(World.Spot(0, spot), Quaternion.LookRotation(-World.Spot(0, spot)));
                     view.rivals[type * 4 + spot] = c;
                 }
             }
@@ -316,11 +321,15 @@ namespace Tidewall.Editor
             T Add<T>() where T : VolumeComponent { var v = profile.Add<T>(true); v.name = typeof(T).Name; AssetDatabase.AddObjectToAsset(v, profile); return v; }
             Add<Tonemapping>().mode.value = TonemappingMode.ACES;
             var bloom = Add<Bloom>();
-            bloom.threshold.value = 1.1f; bloom.intensity.value = 0.45f; bloom.scatter.value = 0.62f; bloom.tint.value = new Color(1, 0.9f, 0.78f);
+            bloom.threshold.value = 1.0f; bloom.intensity.value = 0.6f; bloom.scatter.value = 0.62f; bloom.tint.value = new Color(1, 0.9f, 0.78f);
             var grade = Add<ColorAdjustments>();
-            grade.postExposure.value = 0.35f; grade.contrast.value = 6; grade.saturation.value = 8;
+            grade.postExposure.value = 0.72f; grade.contrast.value = 6; grade.saturation.value = 2;
+            var split = Add<SplitToning>();
+            split.shadows.value = new Color(0.40f, 0.47f, 0.55f); split.highlights.value = new Color(0.62f, 0.52f, 0.40f); split.balance.value = 10;
+            var grain = Add<FilmGrain>();
+            grain.type.value = FilmGrainLookup.Thin1; grain.intensity.value = 0.22f; grain.response.value = 0.8f;
             var vignette = Add<Vignette>();
-            vignette.intensity.value = 0.22f; vignette.smoothness.value = 0.5f;
+            vignette.intensity.value = 0.28f; vignette.smoothness.value = 0.5f;
             EditorUtility.SetDirty(profile);
             var volume = Child("Grade", o.transform, typeof(Volume)).GetComponent<Volume>();
             volume.isGlobal = true;
@@ -339,7 +348,7 @@ namespace Tidewall.Editor
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.00105f;
+            RenderSettings.fogDensity = 0.0016f;
 
             var probe = Child("Sky reflections", world, typeof(ReflectionProbe)).GetComponent<ReflectionProbe>();
             probe.mode = ReflectionProbeMode.Realtime;
@@ -359,6 +368,39 @@ namespace Tidewall.Editor
             sky.enabled = false; // run OnEnable again now that everything is set
             sky.enabled = true;
             return sky;
+        }
+
+        private static Mesh SaveMesh(Mesh mesh) { mesh.RecalculateTangents(); mesh.RecalculateBounds(); return Keep(mesh); }
+
+        private static Material FortLook(string kind) => Save("fort_" + kind, "Tidewall/Lit", m =>
+        {
+            var wood = kind == "wood";
+            m.SetTexture("_BaseMap", Texture(wood ? "weathered_planks_diff" : "burlap_diff"));
+            m.SetTexture("_ArmMap", wood ? Texture("weathered_planks_arm") : null);
+            m.SetTexture("_BumpMap", Texture(wood ? "weathered_planks_nor" : "burlap_nor"));
+            m.SetFloat("_BumpScale", wood ? 1.4f : 1.2f);
+            m.SetFloat("_Roughness", wood ? 1 : 0.95f);
+        });
+
+        /// <summary>Smoke columns far out, as if other piers are fighting too.</summary>
+        private static void BuildSmoke(Transform world)
+        {
+            var card = Object.Instantiate(Resources.GetBuiltinResource<Mesh>("Quad.fbx"));
+            card.name = "Smoke card";
+            Keep(card);
+            var places = new[] { (new Vector3(-150, 0, 330), 260f, 230f, 0.45f, 1.3f), (new Vector3(-20, 0, 420), 190f, 200f, 0.42f, 5.1f), (new Vector3(330, 0, 380), 260f, 250f, 0.38f, 8.7f) };
+            for (var i = 0; i < places.Length; i++)
+            {
+                var (at, width, height, lean, seed) = places[i];
+                var o = Surface($"Smoke {i}", world, card, Save($"smoke_{i}", "Tidewall/Smoke", m =>
+                {
+                    m.SetFloat("_Seed", seed);
+                    m.SetFloat("_Lean", lean);
+                    m.SetColor("_Color", new Color(0.030f, 0.026f, 0.028f, 0.94f));
+                }));
+                o.transform.position = at + Vector3.up * (height / 2 + World.Water);
+                o.transform.localScale = new Vector3(width, height, 1);
+            }
         }
 
         private static Mesh Flat(string name, float width, float depth, int cells = 1)
@@ -433,7 +475,7 @@ namespace Tidewall.Editor
             }
             var body = Child("Body", c.transform, typeof(SkinnedMeshRenderer)).GetComponent<SkinnedMeshRenderer>();
             body.sharedMesh = MakeMesh($"Body {outfit}", g.parts[0], g.joints);
-            body.sharedMaterial = Look(g.parts[0]);
+            body.sharedMaterial = Look(g.parts[0], null, 1);
             body.bones = c.bones;
             body.rootBone = c.bones[0];
             body.localBounds = new Bounds(new Vector3(0, 0, 0.1f), new Vector3(2.4f, 2.8f, 2.4f));
@@ -471,7 +513,7 @@ namespace Tidewall.Editor
             fx.pellet = Paint("pellet", null, false, false, false);
             fx.glint = Paint("glint", "glint", false, true, true);
             fx.drops = Particles("Drops", fx.transform, Paint("drop", "drop", false, false, false), 600, 1, 0);
-            fx.puffs = Particles("Puffs", fx.transform, Paint("puff", "soft", false, false, false), 24, 0, 1);
+            fx.puffs = Particles("Puffs", fx.transform, Paint("puff", "soft", false, false, false), 140, 0, 1);
             return fx;
         }
 
@@ -523,19 +565,33 @@ namespace Tidewall.Editor
             view.gold[1].gameObject.SetActive(false);
             view.ferry[0].transform.position = new Vector3(14, World.Water, 40);
             view.barge[0].transform.position = new Vector3(-26, World.Water, 40);
-            var ready = new Pose { Rise = 1, Ready = 1, Aim = eye.position + eye.forward * 14 };
-
-            view.arms.transform.position = eye.position + new Vector3(0.09f, -1.755f, 0.2f);
-            Show(view.arms, ready);
-            Picture(view, "first", 0);
-            Picture(view, "sunset", 1);
+            var rig = view.rig;
+            rig.Setup();
+            rig.Third = true;
             view.arms.gameObject.SetActive(false);
-            eye.SetPositionAndRotation(new Vector3(1, 2.05f, -2.35f), Quaternion.Euler(4.3f, 0, 0));
-            Show(view.player, ready);
-            Picture(view, "third", 0);
-            eye.SetPositionAndRotation(new Vector3(0.6f, 1.7f, 7), Quaternion.Euler(3, 0, 0));
-            view.player.gameObject.SetActive(false);
-            Picture(view, "close", 0);
+            void Shot(string name, int stage, float peek, float run, float dusk, Vector2 aim)
+            {
+                foreach (var c in view.rivals) if (c != null) c.gameObject.SetActive(false);
+                var at = World.Base[stage] + Vector3.right * run * 2.2f + Vector3.back * Mathf.Abs(run) * 0.7f;
+                for (var i = 0; i < 4; i++) rig.Tick(10, peek, aim, 1, at, run);
+                for (var spot = 0; spot < 3 && run == 0; spot++)
+                {
+                    var c = view.rivals[new[] { 0, 5, 10 }[spot]];
+                    var place = World.Spot(stage, spot);
+                    c.transform.SetPositionAndRotation(place, Quaternion.LookRotation(World.Base[stage] - place));
+                    Show(c, new Pose { Rise = 1, Ready = 1, Aim = eye.position });
+                }
+                view.player.transform.SetPositionAndRotation(at + (run == 0 ? new Vector3(-0.42f, 0, -0.12f) : Vector3.zero), Quaternion.Euler(0, 90 * run, 0));
+                Show(view.player, new Pose { Rise = peek, Ready = peek, Run = Mathf.Abs(run), Stride = 1.1f, Aim = run == 0 ? rig.Aim(aim).GetPoint(14) : at + Vector3.right * run * 8 + Vector3.up * 1.2f });
+                Debug.Log($"POSE {name} hips {view.player.bones[0].position.y:0.00} head {view.player.HeadCenter.y:0.00}");
+                Picture(view, name, dusk);
+            }
+            Shot("cover", 0, 0, 0, 0, Vector2.zero);
+            Shot("aim", 0, 1, 0, 0, new Vector2(-0.3f, 0));
+            Shot("run", 0, 0, 1, 0.1f, Vector2.zero);
+            Shot("second", 1, 1, 0, 0.28f, Vector2.zero);
+            Shot("third", 2, 0, 0, 0.56f, Vector2.zero);
+            Shot("last", 2, 1, 0, 1, new Vector2(0.2f, 0));
         }
 
         private static void Picture(RoundView view, string name, float dusk)
