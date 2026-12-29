@@ -352,6 +352,18 @@ namespace Tidewall.Game
         private static void Board(VisualElement parent, Leaderboard board, int mine)
         {
             var box = Add(parent, "board");
+            var champ = board.Daily;
+            var daily = Add(box, "daily");
+            if (champ.HasChampion)
+            {
+                Text(daily, "Today's champion", "daily-label");
+                Text(daily, $"{champ.Initials}  {Points(champ.Score)}", "daily-value");
+            }
+            else
+            {
+                daily.AddToClassList("none");
+                Text(daily, "No champion yet today", "daily-label");
+            }
             Text(box, "Top ten", "heading");
             for (var i = 0; i < Leaderboard.Size; i++)
             {

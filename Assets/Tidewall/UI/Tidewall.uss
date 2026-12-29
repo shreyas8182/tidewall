@@ -9,7 +9,7 @@
 .top-left { position: absolute; left: 30px; top: 22px; }
 .pip { width: 34px; height: 10px; margin-right: 5px; border-radius: 2px; background-color: rgb(255, 90, 66); transition: background-color 0.25s, scale 0.25s; }
 .pip.off { background-color: rgba(11, 27, 34, 0.6); scale: 1 0.6; }
-.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key, .item-count {
+.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key, .item-count, .daily-value {
     -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf");
 }
 .score { font-size: 46px; margin-top: 2px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
@@ -58,6 +58,10 @@
 
 .board { width: 300px; padding: 18px 22px 20px 22px; border-radius: 10px; background-color: rgba(8, 26, 33, 0.92); }
 .heading { font-size: 31px; margin-bottom: 8px; }
+.daily { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 7px 12px 8px 12px; border-radius: 8px; background-color: rgba(13, 127, 138, 0.35); }
+.daily-value { color: rgb(255, 201, 77); }
+.daily.none { justify-content: center; background-color: rgba(8, 26, 33, 0.5); }
+.daily.none .daily-label { opacity: 0.6; }
 .board-row { flex-direction: row; padding: 2px 8px 3px 8px; border-radius: 5px; }
 .board-row.none { opacity: 0.4; }
 .board-row.me { background-color: rgb(13, 127, 138); }

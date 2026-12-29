@@ -52,3 +52,11 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Look: rolling water with broken crests, sagging sandbags with a finer weave, mirrored goggles with a dark frame. Rivals sway, look about, twist and fall to the side they were hit, and feet bend when running.
 - Checked: rule tests 38 of 38, the steady aim check, one scripted round in the web build with no console errors.
 - Not checked yet: balance with real players, sound by ear, touch, frame rate on an idle Mac.
+
+## 29 December 2026: daily champion, built in JetBrains Rider
+
+- I ran this task in JetBrains Rider, with Claude Code running in Rider's own session window. The prompt is `Docs/air-prompts/02-daily-champion.md`; Claude Code outside Rider drafted it.
+- Built in Rider: `DailyBest.cs` and its 5 tests, saving it with the top ten, and the "Today's champion" line on the title and results screens. No changes were needed after review.
+- Rider's solution-wide analysis was opened before this task and showed no problems.
+- Reviewed and checked outside Rider: tests 43 of 43, and a web build where old scores loaded, the empty line showed, and a saved score became the champion.
+- Found in review: a day's best score that misses a full top ten is never asked for initials. Next task: `Docs/air-prompts/03-champion-outside-top-ten.md`.
