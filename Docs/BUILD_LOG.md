@@ -77,3 +77,8 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Checked: rule tests 53 of 53, a roll in the Unity editor with no health lost, two thrown grenades sinking the ship in the editor, and the title demo shooting the TNT and blowing up the ship in the web build. No console errors.
 - Boss balance, simulated players, 700 rounds per level, half of them going for the TNT and assumed to hit it 62% as often as the captain. Boss beaten: first-timers 5% of the rounds that reach it, average 51%, good 90%, experts 100%. Of the average players' wins, 81% came from the TNT.
 - Not checked yet: balance with real players, sound by ear, frame rate during the blast on an idle Mac.
+
+## 29 December 2026: submission draft
+
+- Claude Code, outside Rider: wrote `README.md`, `AI_SHOWCASE.md`, `Docs/SUBMISSION.md` and the next Rider task, `Docs/air-prompts/04-booth-report.md`.
+- The TNT stays at 5 hits or 2 grenades.

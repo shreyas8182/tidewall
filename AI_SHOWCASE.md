@@ -1,0 +1,33 @@
+# How Tidewall was built with JetBrains Rider and AI
+
+Most of Tidewall was written by Claude Code from my ideas and feedback. Two features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
+
+## The way of working
+
+1. **Write a small task file.** It names the files to read, the files that may change, the limits, and what "done" means.
+2. **Run it in Rider.** Rider has the C# project open, and the agent works from the task file.
+3. **Review the change.** The task tells the agent not to commit.
+4. **Test and play it.** Run every rule test, then try the feature in a web build.
+5. **Log it.** Write down which tool did what, and what was not checked.
+
+## Built in Rider: today's champion
+
+At an event, a top ten fills up early and later players have nothing to chase. A daily champion gives each day its own race.
+
+- **Task:** [`02-daily-champion.md`](Docs/air-prompts/02-daily-champion.md)
+- **Result:** `DailyBest.cs`, 5 tests, saving, and a line on the title and results screens
+- **Before starting:** Rider's solution-wide analysis showed no problems
+
+## Built in Rider: a champion outside the top ten
+
+Reviewing the first task turned up a gap. If your score was the best of the day but missed a full top ten, the game never asked for your initials.
+
+- **Task:** [`03-champion-outside-top-ten.md`](Docs/air-prompts/03-champion-outside-top-ten.md)
+- **Result:** `DailyBest.Beats`, 5 more tests, and a fixed results screen
+
+## What helped
+
+- **Rules without Unity code.** The rules are plain C#, so tests run in seconds and the agent can check its own work.
+- **A short list of files it may touch.** Both changes stayed small enough to read in full.
+- **Playing it.** Tests passed while a move between cover still felt like being shot. Only playing showed that.
+- **Simulated players.** They showed first-timers almost never met the boss, 1% of rounds. After tuning it was 35%. Real players may differ.
