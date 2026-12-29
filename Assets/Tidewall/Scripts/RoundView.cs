@@ -24,6 +24,8 @@ namespace Tidewall.Game
         /// <summary>Four spots for each rival type, in RivalType order.</summary>
         public Character[] rivals;
         public BossView boss;
+        public Character ally;
+        public TurretView turret;
         public BoatView[] gold, barge, ferry, sails;
         public float[] sailSpeeds;
         public Bounds[] blockers;
@@ -33,6 +35,19 @@ namespace Tidewall.Game
         public Vector2 Aim { get; set; }
         public float Hurt { get; private set; }
 
+        /// <summary>How fast time runs: 1 except for a moment of slow motion when the ship goes up. The game loop reads it.</summary>
+        public float Pace { get; private set; } = 1;
+
+        private Overlay overlay;
+        private Radio radio = new Radio();
+        private int heard;
+        private bool onAir;
+        private float slow, tallyWait, clangWait, allyTime, allyUp, allyRest;
+        private int tally;
+        private Pose friend;
+        private Vector3 allyAim;
+        private readonly List<(float at, System.Action act)> later = new List<(float, System.Action)>();
+
         private Hud hud;
         private Sfx sfx;
         private readonly Actor[] actors = new Actor[4];
@@ -41,9 +56,9 @@ namespace Tidewall.Game
         private Pose self;
         private Vector3 aimPoint = new Vector3(0, 1.4f, 12);
         private float time, hop;
-        private int nextGold, stage, rolled;
+        private int nextGold, stage, rolled, stepped;
         private Vector3 anchor;
-        private float run, tuck, roll, throwing, nextTracer, nextShell, nextRunShot, nextRunHit;
+        private float run, roll, throwing, nextTracer, nextShell, nextRunShot, nextRunHit;
         private readonly List<Grenade> grenades = new List<Grenade>();
         private readonly List<int> caught = new List<int>();
 
@@ -51,6 +66,7 @@ namespace Tidewall.Game
         {
             this.hud = hud;
             this.sfx = sfx;
+            overlay = new Overlay(hud.RoundLayer);
             drifters = new Drifter[floating.Length];
             for (var i = 0; i < floating.Length; i++)
                 drifters[i] = new Drifter { Body = floating[i], Height = floating[i].position.y, Phase = i * 2.7f, Rest = floating[i].rotation };
@@ -87,18 +103,32 @@ namespace Tidewall.Game
             boats.Clear();
             Hurt = 0;
             sky.dusk = 0;
-            self.Recoil = self.Hit = self.Reload = self.Run = self.Tuck = throwing = run = tuck = roll = 0;
+            self.Recoil = self.Hit = self.Reload = self.Run = self.Tuck = self.Slide = throwing = run = roll = 0;
             rig.Level();
             stage = 0;
             anchor = World.Base[0];
             ClearGrenades();
             nextShell = 6;
+            overlay.Reset();
+            radio = new Radio();
+            heard = tally = 0;
+            onAir = false;
+            Pace = 1;
+            slow = 0;
+            later.Clear();
+            ally.gameObject.SetActive(false);
+            friend = new Pose { Alive = 1, Time = 3 };
+            player.gripR = player.gripL = null;
+            player.marker.gameObject.SetActive(true);
         }
+
+        private void Later(float delay, System.Action act) => later.Add((time + delay, act));
 
         /// <summary>What is under the crosshair right now. The same test serves both camera views.</summary>
         private Hit Cast(Round round)
         {
             var ray = rig.Aim(Aim);
+            if (round.Player.Mounted) ray.direction = (ray.direction + Random.insideUnitSphere * 0.011f).normalized; // the turret sprays a little
             var best = 400f;
             var hit = new Hit { Point = ray.GetPoint(best), Normal = -ray.direction };
             void Take(float d, ShotTarget target, Vector3 normal, Surface surface, Transform parent = null)
@@ -325,11 +355,24 @@ namespace Tidewall.Game
         {
             var hit = default(Hit);
             if (!round.Shoot(() => (hit = Cast(round)).Target)) return false;
+            if (round.Player.Mounted)
+            {
+                var end = turret.muzzle.position;
+                turret.Fired();
+                self.Recoil = 0.45f;
+                rig.Recoil(0.45f);
+                rig.Shake(0.010f);
+                effects.MuzzleFlash(end, turret.muzzle.forward, new Color(1, 0.72f, 0.36f), 0.32f);
+                sfx.Play(Sound.Turret, 0, 0.55f);
+                effects.Shoot(end, hit.Point, World.Player, () => Land(hit), 0.2f, 1.7f);
+                return true;
+            }
             var from = (rig.Blend > 0.5f ? player : arms).Muzzle;
             self.Recoil = 1;
             rig.Recoil();
             rig.Shake(0.012f);
             effects.Puff(from);
+            effects.MuzzleFlash(from, rig.transform.forward, new Color(0.6f, 0.95f, 1), rig.Blend > 0.5f ? 0.2f : 0.05f);
             sfx.Play(Sound.Shoot);
             effects.Burst(from, rig.transform.forward, World.Player, 3, 1.2f, 0.008f);
             effects.Shoot(from, hit.Point, World.Player, () => Land(hit), 0.16f);
@@ -356,6 +399,7 @@ namespace Tidewall.Game
         {
             foreach (var e in events)
             {
+                if (hud.Playing) radio.Hear(round, e);
                 switch (e.Type)
                 {
                     case EventType.RivalSpawn:
@@ -379,11 +423,10 @@ namespace Tidewall.Game
                     case EventType.PlayerHit: hud.Callout(e.Health == 1 ? "Hit. One health left" : "Hit", Tone.Bad); break;
                     case EventType.BoatSpawn: BoatSpawn(e); break;
                     case EventType.BoatHit: BoatHit(e); break;
-                    case EventType.FerryDrop: hud.Callout("Sharpshooter dropped on the pier", Tone.Bad); hop = 1; break;
+                    case EventType.FerryDrop: hop = 1; break;
                     case EventType.BossSpawn:
                         effects.Clean(boss.transform);
                         boss.Begin(rig.transform.position);
-                        hud.Alert("Final boss: the Iron Tide", "Hit the captain, or blow up the TNT on deck", World.Hex(0xff6a52));
                         sfx.Play(Sound.BoatHorn);
                         sfx.Music(2);
                         break;
@@ -395,32 +438,46 @@ namespace Tidewall.Game
                     case EventType.BossHit: BossHit(round, e); break;
                     case EventType.BossDown: if (e.ByTnt) BossBlown(e); else BossDown(e); break;
                     case EventType.TntHit:
-                        hud.Popup(rig.Project(boss.TntCenter + Vector3.up * 0.3f), e.Points, "TNT");
+                        tally += e.Points;
                         hud.HitMarker(e.Index == 0, false);
-                        sfx.Hit(round.Scoring.Streak, false);
-                        effects.Burst(boss.TntCenter, Vector3.up, World.Hex(0xffb347), 14, 3.4f, 0.03f);
-                        if (e.Index > 0) hud.Callout(e.Index == 1 ? "TNT hit. One more" : $"TNT hit. {e.Index} more", Tone.Info);
+                        if (clangWait <= 0) { sfx.Hit(Mathf.Min(11, (Config.Boss.TntHits - e.Index) / 3), false); clangWait = 0.09f; } // climbs as the fuse gets closer
+                        effects.Burst(boss.TntCenter, Vector3.up, World.Hex(0xffb347), 8, 3.4f, 0.03f);
                         break;
                     case EventType.FuseLit:
-                        hud.Callout("Fuse lit. Get down!", Tone.Gold);
                         sfx.Play(Sound.Fuse, Pan(boss.TntCenter));
                         break;
                     case EventType.PhaseChange: break;
                     case EventType.MoveStart:
-                        hud.Callout("Stay low! Rolling to new cover", Tone.Gold);
                         sfx.Play(Sound.Move);
                         nextRunShot = 0.25f;
                         nextRunHit = 0.4f;
-                        rolled = 0;
+                        rolled = stepped = 0;
                         ClearGrenades();
                         break;
                     case EventType.MoveDone:
-                        hud.Callout(e.Index == 1 ? "Patched up. Sharpshooters fire fast" : "Patched up. Aim for the head", Tone.Info);
+                        hud.Callout("Patched up", Tone.Info);
                         sfx.Play(Sound.Healed);
+                        break;
+                    case EventType.BackupIn:
+                        allyTime = 0;
+                        allyUp = 0;
+                        allyRest = 1;
+                        effects.Clean(ally.transform);
+                        ally.gameObject.SetActive(true);
+                        break;
+                    case EventType.BackupShot: BackupShot(e); break;
+                    case EventType.Mounted: self.Reload = 0; sfx.Play(Sound.ReloadDone); break;
+                    case EventType.Overheat: sfx.Play(Sound.Overheat, 0, 0.8f); break;
+                    case EventType.Cooled: sfx.Play(Sound.ReloadDone); break;
+                    case EventType.OrderGiven: sfx.Play(Sound.Order, 0, 0.7f); break;
+                    case EventType.OrderMissed: overlay.OrderOver("Order missed", false); break;
+                    case EventType.OrderDone:
+                        overlay.OrderOver($"Order complete  +{e.Points}", true);
+                        sfx.Play(Sound.OrderDone);
                         break;
                     case EventType.WipeStart: sfx.Play(Sound.Wipe); break;
                     case EventType.WipeDone: sfx.Play(Sound.Healed); hud.Callout("Wiped clean", Tone.Gold); hud.CleanVisor(); break;
-                    case EventType.FinalPhase: hud.Callout("Last 10 seconds", Tone.Info); sfx.Play(Sound.Final); break;
+                    case EventType.FinalPhase: sfx.Play(Sound.Final); break;
                     case EventType.ReloadStart: sfx.Play(Sound.Reload); break;
                     case EventType.ReloadDone: sfx.Play(Sound.ReloadDone); break;
                     case EventType.DryFire: sfx.Play(Sound.Dry); hud.Callout("Empty. Duck to reload", Tone.Bad); break;
@@ -458,58 +515,189 @@ namespace Tidewall.Game
         {
             boss.Flinch();
             var captain = e.Zone != HitZone.Shield;
-            var p = captain ? boss.captain.HeadCenter : boss.transform.position + Vector3.up * 2.6f;
-            hud.Popup(rig.Project(p + Vector3.up * 0.5f), e.Points, e.Zone == HitZone.Head ? "HEADSHOT" : captain ? "CAPTAIN" : "");
+            tally += e.Points; // shown a few times a second, or the turret would fill the screen with numbers
             hud.HitMarker(e.Downed, e.Zone == HitZone.Head);
-            sfx.Hit(round.Scoring.Streak, e.Zone == HitZone.Head);
-            if (!captain) sfx.Play(Sound.Clang, Pan(p), 0.5f);
+            if (clangWait > 0) return;
+            clangWait = 0.09f;
+            if (captain) sfx.Hit(e.Zone == HitZone.Head ? 4 : 1, e.Zone == HitZone.Head);
+            else sfx.Play(Sound.Clang, Pan(boss.transform.position), 0.35f);
         }
 
+        /// <summary>The captain is beaten: fires run along the deck, then the magazine goes and she settles.</summary>
         private void BossDown(GameEvent e)
         {
             var p = boss.transform.position + Vector3.up * 2;
-            var red = World.Paint(RivalType.Shield);
-            for (var i = -2; i <= 2; i++)
-            {
-                effects.Burst(p + Vector3.right * i * 2.2f, Vector3.up, i % 2 == 0 ? red : World.Hex(0xff8a1f), 70, 13, 0.16f);
-                effects.Cloud(p + Vector3.right * i * 2.2f, World.Hex(0x3a3532), 9, 3.2f, 4.5f);
-            }
-            for (var i = 0; i < 12; i++) effects.AddSplat(new Vector3(Random.Range(-9f, 6f), 0.001f, Random.Range(9f, 13.5f)), Vector3.up, red, Random.Range(0.5f, 1.6f));
             effects.Glint(4, default, 0, rig.transform, time);
-            rig.Shake(0.14f);
             hud.Popup(rig.Project(p + Vector3.up * 2), e.Points, "BOSS");
-            hud.Callout("Iron Tide is going down", Tone.Gold);
-            sfx.Play(Sound.Explosion);
             sfx.Play(Sound.Gold);
+            var spots = new[] { new Vector3(-5.6f, 2.2f, -0.6f), new Vector3(2.8f, 1.9f, -0.7f), new Vector3(-2.4f, 3.4f, -0.4f), new Vector3(4.6f, 2.1f, -0.3f), new Vector3(-0.4f, 2.4f, -0.6f) };
+            for (var i = 0; i < spots.Length; i++)
+            {
+                var at = spots[i];
+                var last = i == spots.Length - 1;
+                Later(i * 0.24f, () =>
+                {
+                    var hit = boss.transform.TransformPoint(at);
+                    effects.Fireball(hit, last ? 2.1f : 0.95f);
+                    effects.Burst(hit, Vector3.up, World.Hex(0xffc35a), last ? 80 : 26, last ? 13 : 8, 0.045f);
+                    effects.Burst(hit, Vector3.up, World.Paint(RivalType.Shield), last ? 90 : 20, last ? 12 : 7, 0.12f);
+                    if (last) effects.Ring(new Vector3(hit.x, World.Water + 0.15f, hit.z), Vector3.up, new Color(1.6f, 1.2f, 0.8f), 34, 0.9f);
+                    rig.Quake(last ? 0.24f : 0.11f);
+                    sfx.Play(last ? Sound.Blast : Sound.Explosion, Pan(hit), last ? 0.9f : 0.6f);
+                });
+            }
         }
 
-        /// <summary>The TNT goes: a fireball, a wall of water, the boat in pieces, and a second blast from its tanks.</summary>
+        /// <summary>
+        /// The TNT goes. A white-hot flash and a moment of slow motion, a shock ring over the water, then blasts running to bow and stern
+        /// as the boat comes apart, and a column of black smoke over what is left.
+        /// </summary>
         private void BossBlown(GameEvent e)
         {
             var p = boss.TntCenter;
+            var sea = new Vector3(p.x, World.Water + 0.15f, p.z + 0.5f);
             boss.Blow();
-            effects.Fireball(p, 2.3f);
-            effects.Fireball(p + new Vector3(1.6f, 0.6f, 0.6f), 1.5f);
+            slow = 1.15f;
+            for (var i = 0; i < 3; i++) effects.Fire(p + Random.insideUnitSphere * 0.4f, Vector3.zero, 7.5f - i, 0.16f + i * 0.05f);
+            effects.Fireball(p, 2.7f);
+            effects.Fireball(p + new Vector3(1.6f, 0.6f, 0.6f), 1.7f);
+            effects.Ring(p, (rig.transform.position - p).normalized, new Color(2.6f, 2.1f, 1.5f), 26, 0.55f);
+            effects.Ring(sea, Vector3.up, new Color(1.5f, 1.4f, 1.3f), 60, 1.3f);
             // Sparks, splinters, and water thrown up all along the hull.
-            effects.Burst(p, Vector3.up, World.Hex(0xffc35a), 90, 15, 0.045f);
-            effects.Burst(p, Vector3.up, World.Hex(0x2a2522), 80, 12, 0.07f);
-            for (var i = -3; i <= 3; i++) effects.Burst(new Vector3(p.x + i * 1.7f, World.Water, p.z - 1.2f), Vector3.up, World.Hex(0xe8eef0), 26, 8.5f - Mathf.Abs(i), 0.13f);
-            // A ring of spray running out over the sea.
-            for (var i = 0; i < 48; i++)
+            effects.Burst(p, Vector3.up, World.Hex(0xffc35a), 110, 17, 0.05f);
+            effects.Burst(p, Vector3.up, World.Hex(0x2a2522), 80, 13, 0.08f);
+            for (var i = -3; i <= 3; i++) effects.Burst(new Vector3(p.x + i * 1.7f, World.Water, p.z - 1.2f), Vector3.up, World.Hex(0xe8eef0), 24, 10.5f - Mathf.Abs(i) * 1.2f, 0.15f);
+            for (var i = 0; i < 40; i++)
             {
-                var a = i / 48f * Mathf.PI * 2;
+                var a = i / 40f * Mathf.PI * 2;
                 var way = new Vector3(Mathf.Cos(a), 0.12f, Mathf.Sin(a));
-                effects.Burst(new Vector3(p.x, World.Water + 0.1f, p.z + 1) + way * 2.5f, way * 11, World.Hex(0xe8eef0), 2, 1, 0.10f);
+                effects.Burst(sea + way * 2.5f, way * 13, World.Hex(0xe8eef0), 2, 1, 0.11f);
             }
             for (var i = 0; i < 9; i++) effects.AddSplat(new Vector3(p.x + Random.Range(-6f, 6f), 0.001f, Random.Range(10f, 13.8f)), Vector3.up, World.Hex(0x14110f), Random.Range(0.6f, 1.7f));
+            // Fuel and shells go off one after another, out towards both ends.
+            foreach (var (delay, x, y, size) in new[] { (0.22f, 3.1f, 0.2f, 1.3f), (0.62f, -2.4f, 1.6f, 1.5f), (0.95f, 4.6f, -0.4f, 1.1f), (1.5f, -1.0f, -0.6f, 1.9f) })
+                Later(delay, () =>
+                {
+                    var at = p + new Vector3(x, y, 0.4f);
+                    effects.Fireball(at, size);
+                    effects.Burst(at, Vector3.up, World.Hex(0xffc35a), 40, 11, 0.04f);
+                    effects.Burst(new Vector3(at.x, World.Water, at.z - 1), Vector3.up, World.Hex(0xe8eef0), 24, 8, 0.13f);
+                    rig.Quake(0.12f);
+                    sfx.Play(Sound.Explosion, Pan(at), 0.6f);
+                });
+            for (var i = 0; i < 26; i++)
+                Later(0.5f + i * 0.14f, () => effects.Fume(p + new Vector3(Random.Range(-1.3f, 1.3f), 0.5f, Random.Range(0, 1.6f)), new Vector3(0.9f, Random.Range(4.5f, 7.5f), 0.4f), Random.Range(2.2f, 3.8f), Random.Range(3.2f, 5f)));
             effects.Glint(4, default, 0, rig.transform, time);
-            rig.Shake(0.14f);
-            hud.Flash(World.Hex(0xffe2b0), 0.2f);
+            rig.Quake(0.30f);
+            hud.Flash(World.Hex(0xffe2b0), 0.12f);
             hud.Popup(rig.Project(p + Vector3.up * 0.4f), e.Points, "BLOWN UP");
-            hud.Callout("Iron Tide blown apart", Tone.Gold);
             sfx.Play(Sound.Blast);
             sfx.Play(Sound.Gold, 0, 0.6f);
         }
+
+        // ---- The teammate ----
+
+        private void BackupShot(GameEvent e)
+        {
+            var a = actors[e.Spot];
+            if (a == null) return;
+            var to = e.Downed ? a.Body.ChestCenter : a.Body.HeadCenter + new Vector3(Random.Range(-0.35f, 0.35f), 0.15f, -0.1f);
+            allyAim = to;
+            allyUp = 1.1f;
+            friend.Rise = Mathf.Max(friend.Rise, 0.8f);
+            friend.Recoil = 1;
+            var body = a.Body;
+            var from = ally.Muzzle;
+            effects.MuzzleFlash(from, (to - from).normalized, new Color(0.6f, 0.95f, 1), 0.24f);
+            sfx.Play(Sound.RivalShot, Pan(from), 0.8f);
+            effects.Shoot(from, to, World.Player, () =>
+            {
+                effects.Burst(to, Vector3.back, World.Player, 18, 3, 0.022f);
+                sfx.Play(Sound.Splat, Pan(to), 0.8f);
+                if (e.Downed) effects.AddSplat(to + Vector3.back * 0.16f, Vector3.back, World.Player, 0.4f, body.bones[Character.Chest]);
+            }, 0.12f);
+            a.Pose.Hit = e.Downed ? 1 : 0.4f;
+            if (e.Points > 0) hud.Popup(rig.Project(a.Body.HeadCenter + Vector3.up * 0.3f), e.Points, "BACKUP");
+        }
+
+        /// <summary>Runs in low, drops behind the sandbags, then pops up now and then to keep heads down.</summary>
+        private void TickAlly(float dt, Round round)
+        {
+            if (round == null || !round.Backup || !ally.gameObject.activeSelf) return;
+            allyTime += dt;
+            const float arrive = 1.7f;
+            var u = Mathf.Clamp01(allyTime / arrive);
+            var way = World.Ally - World.AllyFrom;
+            var gone = 1 - (1 - u) * (1 - u) * (1 - 0.4f * u);
+            friend.Time = time + 7;
+            friend.Run = 1 - Ease((u - 0.8f) / 0.2f);
+            friend.Low = 0.7f;
+            friend.Stride = gone * way.magnitude * 2.38f;
+            friend.Recoil = Mathf.Max(0, friend.Recoil - dt * 7);
+            var facing = Mathf.Lerp(0, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, friend.Run);
+            ally.transform.SetPositionAndRotation(World.AllyFrom + way * gone, Quaternion.Euler(0, facing, 0));
+            if (u >= 1)
+            {
+                allyUp -= dt;
+                if (allyUp <= 0 && (allyRest -= dt) <= 0) { allyUp = Random.Range(0.9f, 1.6f); allyRest = Random.Range(1.1f, 2.2f); }
+                var goal = allyAim;
+                var live = false;
+                for (var i = 0; i < actors.Length; i++)
+                    if (actors[i] != null && round.Director.Rivals[i] is { Exposed: true }) { goal = actors[i].Body.ChestCenter; live = true; break; }
+                if (!live && round.Boss != null && round.Boss.Active) goal = boss.captain.ChestCenter + Vector3.up * 0.5f;
+                allyAim = Vector3.Lerp(allyAim, goal, World.Damp(8, dt));
+                // Harmless bursts between the shots that count, going just wide.
+                if (allyUp > 0.2f && friend.Rise > 0.95f && !round.Over && Random.value < dt * 3.2f)
+                {
+                    friend.Recoil = 1;
+                    var from = ally.Muzzle;
+                    var to = allyAim + Random.insideUnitSphere * 0.7f + (allyAim - from).normalized * 6;
+                    effects.MuzzleFlash(from, (to - from).normalized, new Color(0.6f, 0.95f, 1), 0.2f);
+                    effects.Shoot(from, to, World.Player, null, 0.3f);
+                    sfx.Play(Sound.RivalShot, Pan(from), 0.3f);
+                }
+            }
+            friend.Rise = Mathf.MoveTowards(friend.Rise, u >= 1 && allyUp > 0 ? 1 : 0, dt * 4.5f);
+            friend.Ready = Mathf.Max(0, friend.Rise * 1.15f - 0.15f);
+            friend.Aim = Vector3.Lerp(allyAim == default ? World.Ally + new Vector3(1, 1.3f, 8) : allyAim, ally.transform.TransformPoint(0, 0.9f, 6), friend.Run);
+            ally.Apply(friend);
+        }
+
+        /// <summary>Overwatch's lines, as subtitles with a click of the radio at each end.</summary>
+        private void TickRadio(float dt, Round round)
+        {
+            if (round == null || !hud.Playing) return;
+            radio.Step(round, dt);
+            if (radio.Count != heard)
+            {
+                heard = radio.Count;
+                overlay.Say(radio.Line);
+                sfx.Play(Sound.RadioOn, 0, 0.55f);
+                onAir = true;
+            }
+            else if (onAir && radio.Line == null)
+            {
+                onAir = false;
+                overlay.Say(null);
+                sfx.Play(Sound.RadioOff, 0, 0.4f);
+            }
+            overlay.Tick(round, dt);
+        }
+
+        /// <summary>Wreckage burning on the pier, more of it at each new wall.</summary>
+        private void TickFires(float dt)
+        {
+            for (var i = 0; i < Fires.Length; i++)
+            {
+                if (i >= stage * 2) break;
+                var at = Fires[i];
+                if (Random.value < dt * 13) effects.Fire(at + new Vector3(Random.Range(-0.35f, 0.35f), 0.15f, Random.Range(-0.2f, 0.2f)), Vector3.up * Random.Range(0.9f, 1.9f), Random.Range(0.4f, 0.85f), Random.Range(0.35f, 0.65f));
+                if (Random.value < dt * 4) effects.Fume(at + Vector3.up * 0.8f, new Vector3(0.5f, Random.Range(1.2f, 2.1f), 0.2f), Random.Range(0.7f, 1.3f), Random.Range(1.8f, 3f));
+                if (Random.value < dt * 5) effects.Burst(at + Vector3.up * 0.4f, Vector3.up, World.Hex(0xffa53a), 1, 1.6f, 0.012f);
+            }
+        }
+
+        private static readonly Vector3[] Fires = { new Vector3(10.7f, 0.1f, 12.4f), new Vector3(-10.7f, 0.1f, 4.9f), new Vector3(2.7f, 0.1f, 13.0f), new Vector3(-4.7f, 0.1f, 12.9f) };
 
         private void Splash(Vector3 at, float size)
         {
@@ -541,12 +729,19 @@ namespace Tidewall.Game
                 if (Random.value < dt * 30) effects.Fire(boss.FuseEnd, Vector3.up, 0.5f, 0.15f);
             }
             boss.Tick(dt, b, rig.Blend > 0.5f ? player.HeadCenter : rig.transform.position, time);
-            hud.BossBar((float)b.Health / Config.Boss.Health, b.Active);
+            hud.BossBar((float)b.Health / Config.Boss.Health, b.Active, (float)b.Tnt / Config.Boss.TntHits);
+            if (tally > 0 && tallyWait <= 0)
+            {
+                hud.Popup(rig.Project(boss.captain.HeadCenter + new Vector3(Random.Range(-0.5f, 0.5f), 0.6f, 0)), tally, "");
+                tally = 0;
+                tallyWait = 0.4f;
+            }
             var from = boss.captain;
             effects.Glint(4, Vector3.Lerp(from.Muzzle, from.HeadCenter, 0.2f), b.State == BossState.Charging ? 0.2f + 0.8f * (float)b.Charge : 0, rig.transform, time);
             // Smoke pours out as it takes damage.
             var hurt = 1 - (float)b.Health / Config.Boss.Health;
             if (hurt > 0.3f && Random.value < dt * 11 * hurt) effects.Cloud(boss.transform.TransformPoint(-3.2f, 3.4f, 0), World.Hex(0x201d1c), 1, 1.3f, 2.4f);
+            if (hurt > 0.6f && Random.value < dt * 16 * hurt) effects.Fire(boss.transform.TransformPoint(-3.2f + Random.Range(-0.6f, 0.6f), 3.5f, -0.4f), Vector3.up * 1.6f, Random.Range(0.6f, 1.2f), 0.5f);
             if (b.State == BossState.Arriving && Random.value < dt * 40)
                 effects.Burst(boss.transform.TransformPoint(6.2f, 0.3f, -1), Vector3.up, World.Hex(0xfff1df), 3, 3, 0.09f);
         }
@@ -596,9 +791,6 @@ namespace Tidewall.Game
             boat.gameObject.SetActive(true);
             if (boat.targetObject != null) boat.targetObject.SetActive(true);
             boats[e.BoatId] = boat;
-            if (e.Boat == BoatType.Gold) hud.Alert("Gold speedboat", "500 points", World.Hex(0xffd257));
-            else if (e.Boat == BoatType.Barge) hud.Alert("Paint barge", "Shoot the barrel", World.Hex(0xff7db6));
-            else hud.Alert("Rival ferry", "Hit the flag to stop the drop", World.Hex(0xff8d7a));
             sfx.Play(e.Boat == BoatType.Gold ? Sound.BoatGold : Sound.BoatHorn);
         }
 
@@ -635,13 +827,29 @@ namespace Tidewall.Game
         public void Tick(float dt, Round round)
         {
             time += dt;
+            tallyWait -= dt;
+            clangWait -= dt;
+            // Slow motion is timed by the clock on the wall, so it cannot stretch itself.
+            slow = Mathf.Max(0, slow - Time.unscaledDeltaTime);
+            Pace = slow <= 0 ? 1 : Mathf.Lerp(1, 0.28f, Ease(slow / 0.5f));
+            for (var i = later.Count - 1; i >= 0; i--)
+            {
+                if (later[i].at > time) continue;
+                var act = later[i].act;
+                later.RemoveAt(i);
+                act();
+            }
             if (round != null) sky.dusk = Mathf.MoveTowards(sky.dusk, round.TimeLeft < Config.Timing.FinalPhase ? 1 : round.Stage * 0.28f, dt / 5);
             Hurt = Mathf.Max(0, Hurt - dt * 2.2f);
             var peek = round == null ? 0 : (float)round.Player.Peek;
             Travel(dt, round);
+            rig.Mounted = round != null && round.Player.Mounted;
             rig.Tick(dt, peek, Aim, time, anchor, run);
             TickPlayer(dt, round, peek);
             for (var spot = 0; spot < actors.Length; spot++) TickRival(dt, spot, round?.Director.Rivals[spot]);
+            TickAlly(dt, round);
+            TickRadio(dt, round);
+            TickFires(dt);
             TickBoats(dt, round);
             TickBoss(dt, round);
             TickGrenades(dt, round);
@@ -649,26 +857,83 @@ namespace Tidewall.Game
             effects.Tick(dt);
         }
 
-        /// <summary>Moves the player between walls in a string of low rolls, close behind the cover. Turning is tied to ground covered, so nothing slides.</summary>
+        /// <summary>
+        /// Moves the player between walls: a low sprint, one committed roll over the shoulder, back on their feet, and a slide in behind the next wall.
+        /// Turning and footsteps are tied to ground covered, so nothing skates.
+        /// </summary>
         private void Travel(float dt, Round round)
         {
             stage = round?.Stage ?? 0;
-            run = tuck = roll = 0;
+            run = self.Tuck = self.Slide = self.Run = self.KickR = self.KickL = self.Plant = roll = rig.Dip = 0;
             anchor = World.Base[stage];
             if (round == null || !round.Moving || stage + 1 >= World.Base.Length) return;
             var u = (float)round.MoveProgress;
             var next = World.Base[stage + 1];
-            var away = Mathf.SmoothStep(0, 1, Mathf.Clamp01(u / 0.12f)) * (1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01((u - 0.88f) / 0.12f)));
-            run = Mathf.Sign(next.x - anchor.x) * Mathf.Max(0.001f, away);
-            // Gentle at both ends and steady in between.
-            var t = Mathf.Clamp01((u - 0.1f) / 0.8f);
-            var gone = Mathf.Lerp(t, Mathf.SmoothStep(0, 1, t), 0.6f);
-            var turns = Mathf.Abs(next.x - anchor.x) > 7 ? 4 : 2;
-            var turned = gone * turns;
-            var part = turned >= turns ? 1 : turned % 1;
-            tuck = away * (1 - 0.35f * Mathf.Pow(Mathf.Abs(part * 2 - 1), 6)); // opens up a little between rolls
-            roll = (turned >= turns ? turns : (int)turned + Mathf.SmoothStep(0, 1, part) * 0.4f + part * 0.6f) * 360;
+            var far = Mathf.Abs(next.x - anchor.x);
+            var side = Mathf.Sign(next.x - anchor.x);
+            var away = Ease(u / 0.13f) * (1 - Ease((u - 0.87f) / 0.13f));
+            run = side * Mathf.Max(0.001f, away);
+            var gone = Cover(u);
+            var from = anchor;
             anchor = Vector3.Lerp(anchor, next, gone) + Vector3.back * (0.45f * away);
+
+            const float length = 2.5f; // metres of deck one roll takes
+            var start = far > 7 ? 0.46f : 0.24f;
+            var r = Mathf.Clamp01((gone - start) * far / length);
+            var slide = Ease((gone - (far > 7 ? 0.86f : 0.83f)) / 0.09f) * (1 - Ease((u - 0.89f) / 0.11f));
+            RollPose(ref self, r);
+            roll = RollTurn(r);
+            rig.Dip = Mathf.Sin(r * Mathf.PI);
+            self.Slide = slide;
+            self.Low = 1;
+            self.Run = away * (1 - slide);
+            self.Stride = gone * far * 2.38f;
+            // The hand goes down once, and the body goes over it.
+            self.Ground = Vector3.Lerp(from, next, start) + new Vector3(side * 0.62f, 0.05f, -0.45f * away + 0.20f);
+
+            Step(r > 0.16f, ref rolled, 1, Sound.Roll, 0.9f, 16);
+            Step(slide > 0.2f, ref rolled, 2, Sound.Slide, 0.8f, 12);
+            if (slide > 0.3f && Random.value < dt * 50) effects.Puff(anchor + new Vector3(side * 0.4f, 0.08f, Random.Range(-0.2f, 0.2f)));
+            var foot = Mathf.FloorToInt(self.Stride / Mathf.PI);
+            if (foot == stepped || r > 0 && r < 1 || slide > 0) return;
+            stepped = foot;
+            sfx.Play(Sound.Step, 0, 0.55f);
+        }
+
+        /// <summary>Each part of the move is heard and felt once.</summary>
+        private void Step(bool now, ref int done, int order, Sound sound, float volume, int dust)
+        {
+            if (!now || done >= order) return;
+            done = order;
+            sfx.Play(sound, 0, volume);
+            effects.Burst(anchor + new Vector3(Mathf.Sign(run) * 0.3f, 0.05f, 0), new Vector3(-Mathf.Sign(run) * 0.6f, 1, 0), World.Hex(0xb9a890), dust, 1.5f, 0.014f);
+            for (var i = 0; i < 4; i++) effects.Puff(anchor + new Vector3(Random.Range(-0.4f, 0.4f), 0.1f, Random.Range(-0.3f, 0.3f)));
+            rig.Shake(0.02f);
+        }
+
+        private static float Ease(float x) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(x));
+
+        /// <summary>Share of the way covered: a hard push off, a steady middle and a longer slow-down.</summary>
+        private static float Cover(float u)
+        {
+            const float push = 0.20f, stop = 0.26f, top = 1 / (1 - push / 2 - stop / 2);
+            if (u < push) return top * u * u / (2 * push);
+            if (u < 1 - stop) return top * (u - push / 2);
+            var left = 1 - u;
+            return 1 - top * left * left / (2 * stop);
+        }
+
+        /// <summary>Degrees turned through a roll. It goes over fastest as the weight comes off the legs.</summary>
+        public static float RollTurn(float r) => 360 * Mathf.Lerp(r, Ease(r), 0.45f);
+
+        /// <summary>The shapes a body goes through in a roll: reach, over the shoulder with the legs flying, curl, and feet back under.</summary>
+        public static void RollPose(ref Pose p, float r)
+        {
+            float Bump(float middle, float width) { var x = Mathf.Clamp01(1 - Mathf.Abs(r - middle) / width); return x * x * (3 - 2 * x); }
+            p.Tuck = r <= 0 || r >= 1 ? 0 : Ease(r / 0.16f) * (1 - Ease((r - 0.80f) / 0.20f));
+            p.KickR = Bump(0.26f, 0.26f) * 0.95f;
+            p.KickL = Bump(0.36f, 0.24f) * 0.7f + Bump(0.74f, 0.2f) * 0.25f;
+            p.Plant = Ease((r - 0.02f) / 0.08f) * (1 - Ease((r - 0.20f) / 0.12f));
         }
 
         private void TickPlayer(float dt, Round round, float peek)
@@ -681,29 +946,30 @@ namespace Tidewall.Game
             self.Recoil = Mathf.Max(0, self.Recoil - dt * 8);
             self.Hit = Mathf.Max(0, self.Hit - dt * 3.5f);
             throwing = Mathf.Max(0, throwing - dt * 2.4f);
-            self.Tuck = tuck;
-            var half = Mathf.FloorToInt(roll / 360 + 0.6f);
-            if (tuck > 0.4f && half > rolled)
-            {
-                rolled = half; // a shoulder meets the deck
-                sfx.Play(Sound.Roll, 0, 0.8f);
-                effects.Burst(anchor + Vector3.up * 0.05f, Vector3.up, World.Hex(0xb9a890), 12, 1.3f, 0.014f);
-                rig.Shake(0.012f);
-            }
             self.Reload = round != null && round.Player.Reloading ? 1 - (float)(round.Player.ReloadLeft / Config.Player.ReloadTime)
                 : round != null && round.Player.Wiping ? 0.5f + 0.3f * Mathf.Sin(time * 11) : throwing;
 
             var third = rig.Blend > 0.35f;
+            var manned = round != null && round.Player.Mounted;
+            if (manned != (player.gripR != null))
+            {
+                player.gripR = manned ? turret.gripR : null;
+                player.gripL = manned ? turret.gripL : null;
+                player.marker.gameObject.SetActive(!manned);
+            }
+            turret.Tick(dt, manned, aimPoint, manned ? (float)round.Player.Heat : 0, manned && round.Player.Overheated, effects);
             player.gameObject.SetActive(third);
-            arms.gameObject.SetActive(!third);
-            RollBody(player.transform, anchor + Vector3.Lerp(new Vector3(-0.42f, 0, -0.12f), Vector3.zero, Mathf.Abs(run)), run, roll, tuck);
+            arms.gameObject.SetActive(!third && !manned);
+            RollBody(player.transform, anchor + Vector3.Lerp(new Vector3(-0.42f, 0, -0.12f), Vector3.zero, Mathf.Abs(run)), run, roll);
             if (third)
             {
-                if (tuck > 0) self.Aim = Vector3.Lerp(self.Aim, player.transform.TransformPoint(0, 0.7f, 6), Mathf.Clamp01(tuck * 2));
+                if (run != 0) self.Aim = Vector3.Lerp(self.Aim, anchor + new Vector3(Mathf.Sign(run) * 8, 0.8f, 0.6f), Mathf.Abs(run));
                 player.Apply(self);
+                if (self.Tuck + self.Slide > 0) player.Settle(Mathf.Clamp01((self.Tuck + self.Slide) * 3), 0);
                 return;
             }
 
+            if (manned) return;
             var low = 1 - peek;
             var yaw = Quaternion.Euler(0, rig.transform.eulerAngles.y, 0);
             var offset = new Vector3(0.09f + low * 0.03f, -1.755f + low * 0.05f + Mathf.Sin(time * 1.9f) * 0.003f, 0.2f - self.Recoil * 0.03f);
@@ -715,13 +981,12 @@ namespace Tidewall.Game
             arms.Apply(p);
         }
 
-        /// <summary>Turns a curled-up body about its own middle, a little over one shoulder, travelling the way run points.</summary>
-        public static void RollBody(Transform body, Vector3 foot, float run, float degrees, float tuck)
+        /// <summary>Turns a body about its own middle, across one shoulder and down to the opposite hip, travelling the way run points.</summary>
+        public static void RollBody(Transform body, Vector3 foot, float run, float degrees)
         {
             const float middle = 0.42f;
-            var over = Mathf.Pow(Mathf.Sin(degrees * 0.5f * Mathf.Deg2Rad), 2); // 1 when upside down, where a rounded back sits lower
-            var turn = Quaternion.Euler(0, 90 * run, 0) * Quaternion.Euler(degrees, 0, 0) * Quaternion.Euler(0, 0, 16 * tuck * over);
-            body.SetPositionAndRotation(foot + Vector3.up * (middle - 0.1f * over * tuck) - turn * Vector3.up * middle, turn);
+            var turn = Quaternion.Euler(0, 90 * run, 0) * Quaternion.AngleAxis(degrees, new Vector3(1, 0, 0.55f).normalized);
+            body.SetPositionAndRotation(foot + Vector3.up * middle - turn * Vector3.up * middle, turn);
         }
 
         private void TickRival(float dt, int spot, Rival rival)

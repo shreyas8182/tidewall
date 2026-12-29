@@ -224,7 +224,7 @@ namespace Tidewall.Editor
         }
 
         /// <summary>Six barrels in a ring that spins about +Z, and the drum that feeds them.</summary>
-        public static Transform Rotary(Transform marker, Func<Mesh, Mesh> save, Material metal)
+        public static Transform Rotary(Transform marker, Func<Mesh, Mesh> save, Material metal, bool drum = true)
         {
             var spin = new GameObject("Barrels").transform;
             spin.SetParent(marker, false);
@@ -239,9 +239,43 @@ namespace Tidewall.Editor
             Make("Barrel ring", spin, s, save, metal);
             var fixedPart = new Shape();
             Tube(fixedPart, new Vector3(0, 0.05f, -0.16f), Vector3.forward, 0.38f, 0.115f, Dark * 1.8f, 14);
-            Tube(fixedPart, new Vector3(0.16f, -0.12f, -0.06f), Vector3.right, 0.26f, 0.2f, new Color(0.35f, 0.04f, 0.03f), 18);
+            if (drum) Tube(fixedPart, new Vector3(0.16f, -0.12f, -0.06f), Vector3.right, 0.26f, 0.2f, new Color(0.35f, 0.04f, 0.03f), 18);
             Make("Gun body", marker, fixedPart, save, metal);
             return spin;
+        }
+
+        /// <summary>The player's own rotary gun on a post, with a shield plate, spade grips and an ammunition box.</summary>
+        public static TurretView Turret(Transform parent, Func<Mesh, Mesh> save, Material steel, Material metal)
+        {
+            var view = new GameObject("Turret", typeof(TurretView)).GetComponent<TurretView>();
+            view.transform.SetParent(parent, false);
+            Color olive = new Color(0.115f, 0.125f, 0.085f), team = new Color(0.02f, 0.30f, 0.32f);
+            var post = new Shape();
+            Tube(post, new Vector3(0, -0.50f, 0.02f), Vector3.up, 0.40f, 0.045f, olive, 12);
+            Tube(post, new Vector3(0, -0.16f, 0.02f), Vector3.up, 0.09f, 0.075f, Dark, 14);
+            foreach (var foot in new[] { new Vector3(0.26f, 0, 0.18f), new Vector3(-0.26f, 0, 0.18f), new Vector3(0, 0, -0.16f) })
+                Tube(post, new Vector3(0, -0.24f, 0.02f), foot + Vector3.down * 0.22f, 0.36f, 0.022f, olive, 8);
+            Make("Post", view.transform, post, save, steel);
+            view.yoke = new GameObject("Yoke").transform;
+            view.yoke.SetParent(view.transform, false);
+            view.barrels = Rotary(view.yoke, save, metal, false);
+            var body = new Shape();
+            foreach (var side in new[] { -1, 1 })
+            {
+                // Two plates with a gap between them to aim through.
+                Box(body, new Vector3(side * 0.235f, 0.07f, 0.20f), new Vector3(0.21f, 0.44f, 0.014f), Quaternion.Euler(-10, side * -14, 0), olive * 1.25f);
+                Box(body, new Vector3(side * 0.235f, 0.25f, 0.185f), new Vector3(0.21f, 0.03f, 0.018f), Quaternion.Euler(-10, side * -14, 0), team);
+                Tube(body, new Vector3(side * 0.05f, 0.02f, -0.14f), new Vector3(side * 0.55f, 0, -1), 0.20f, 0.014f, Dark * 1.6f, 8);
+                Tube(body, new Vector3(side * 0.135f, -0.055f, -0.315f), Vector3.up, 0.15f, 0.019f, Dark, 10);
+            }
+            Box(body, new Vector3(-0.25f, -0.08f, 0.02f), new Vector3(0.17f, 0.20f, 0.26f), Quaternion.identity, olive);
+            Box(body, new Vector3(-0.25f, 0.025f, 0.02f), new Vector3(0.18f, 0.02f, 0.27f), Quaternion.identity, team);
+            Make("Gun plates", view.yoke, body, save, steel);
+            Transform Point(string name, Vector3 at) { var t = new GameObject(name).transform; t.SetParent(view.yoke, false); t.localPosition = at; return t; }
+            view.gripR = Point("Grip right", new Vector3(0.135f, 0.02f, -0.315f));
+            view.gripL = Point("Grip left", new Vector3(-0.135f, 0.02f, -0.315f));
+            view.muzzle = Point("Muzzle", new Vector3(0, 0.05f, 1.27f));
+            return view;
         }
 
         private static float Width(float x) => Beam * (1 - Mathf.Pow(Mathf.Clamp01((x + 0.4f) / (Half + 0.4f)), 2.3f)) * Mathf.Lerp(0.9f, 1, Mathf.InverseLerp(-Half, -3, x));

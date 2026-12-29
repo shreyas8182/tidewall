@@ -278,6 +278,10 @@ namespace Tidewall.Editor
             view.barge = new[] { BuildBoat("barge", view.transform) };
             view.ferry = new[] { BuildBoat("ferry", view.transform) };
             view.boss = BuildBoss(view.transform);
+            view.ally = Object.Instantiate(view.player, view.transform);
+            view.ally.name = "ally";
+            view.turret = Gunboat.Turret(view.transform, SaveMesh, materials["boss_steel"], materials["boss_fittings"]);
+            view.turret.transform.position = World.Base[2] + World.Turret;
             view.sailSpeeds = new[] { 1.5f, -1.9f, 2.4f, 2.1f };
             var places = new[] { new Vector3(-45, World.Water, 95), new Vector3(40, World.Water, 140), new Vector3(95, World.Water, 210), new Vector3(-120, World.Water, 170) };
             var sizes = new[] { 1, 1.15f, 1.3f, 1.1f };
@@ -662,8 +666,8 @@ namespace Tidewall.Editor
             fx.glint = Paint("glint", "glint", false, true, true);
             fx.drops = Particles("Drops", fx.transform, Paint("drop", "drop", false, false, false), 600, 1, 0);
             fx.puffs = Particles("Puffs", fx.transform, Paint("puff", "soft", false, false, false), 140, 0, 1);
-            fx.flames = Billows("Flames", fx.transform, Paint("flame", "billow", false, true, false), 260, true);
-            fx.fumes = Billows("Fumes", fx.transform, Paint("fume", "billow", false, false, false), 320, false);
+            fx.flames = Billows("Flames", fx.transform, Paint("flame", "billow", false, true, false), 420, true);
+            fx.fumes = Billows("Fumes", fx.transform, Paint("fume", "billow", false, false, false), 520, false);
             fx.flames.GetComponent<ParticleSystemRenderer>().sortingFudge = -20; // fire shows through its own smoke
             fx.flames.GetComponent<ParticleSystemRenderer>().sharedMaterial.SetColor("_Tint", new Color(3.4f, 3.2f, 3.0f, 1));
             return fx;
@@ -846,16 +850,28 @@ namespace Tidewall.Editor
             }
             Shot("cover", 0, 0, 0, 0, Vector2.zero);
             Shot("aim", 0, 1, 0, 0, new Vector2(-0.3f, 0));
-            // Two moments of a roll.
-            foreach (var (name, run, degrees) in new[] { ("roll1", 1f, 60f), ("roll2", 1f, 190f), ("roll3", -1f, 300f) })
+            // The stages of a roll, side by side.
+            foreach (var c in view.rivals) if (c != null) c.gameObject.SetActive(false);
+            for (var i = 0; i < 4; i++) rig.Tick(10, 0, Vector2.zero, 1, World.Base[0] + new Vector3(2.2f, 0, -0.45f), 1);
+            foreach (var r in new[] { 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.75f, 0.9f })
             {
-                foreach (var c in view.rivals) if (c != null) c.gameObject.SetActive(false);
-                var at = World.Base[0] + Vector3.right * run * 2.2f + Vector3.back * 0.45f;
-                for (var i = 0; i < 4; i++) rig.Tick(10, 0, Vector2.zero, 1, at, run);
-                RoundView.RollBody(view.player.transform, at, run, degrees, 1);
-                Show(view.player, new Pose { Tuck = 1, Aim = view.player.transform.TransformPoint(0, 0.7f, 6) });
+                var at = World.Base[0] + new Vector3(2.2f, 0, -0.45f);
+                var pose = new Pose { Low = 1, Run = 1, Stride = 5, Ground = at + new Vector3(0.62f - (r - 0.0f) * 2.5f + 0.4f, 0.05f, 0.2f), Aim = at + new Vector3(8, 0.8f, 0.6f) };
+                RoundView.RollPose(ref pose, r);
+                RoundView.RollBody(view.player.transform, at, 1, RoundView.RollTurn(r));
+                Show(view.player, pose);
+                view.player.Settle(Mathf.Clamp01(pose.Tuck * 3), 0);
+                Picture(view, $"roll{(int)(r * 100):00}", 0.1f);
+            }
+            var home = World.Base[0] + new Vector3(2.2f, 0, -0.45f);
+            foreach (var (name, pose) in new[] { ("low", new Pose { Low = 1, Run = 1, Stride = 1.2f, Aim = home + new Vector3(8, 0.8f, 0.6f) }), ("slide", new Pose { Slide = 1, Aim = home + new Vector3(8, 0.8f, 0.6f) }) })
+            {
+                RoundView.RollBody(view.player.transform, home, 1, 0);
+                Show(view.player, pose);
+                if (pose.Slide > 0) view.player.Settle(1, 0);
                 Picture(view, name, 0.1f);
             }
+            RoundView.RollBody(view.player.transform, World.Base[0], 0, 0);
             Shot("second", 1, 1, 0, 0.28f, Vector2.zero);
             Shot("third", 2, 0, 0, 0.56f, Vector2.zero);
             Shot("last", 2, 1, 0, 1, new Vector2(0.2f, 0));
@@ -863,6 +879,12 @@ namespace Tidewall.Editor
             view.ferry[0].gameObject.SetActive(false);
             view.boss.transform.position = new Vector3(-1.5f, World.Water, BossView.Distance);
             Show(view.boss.captain, new Pose { Rise = 1, Ready = 1, Aim = eye.position });
+            view.ally.transform.SetPositionAndRotation(World.Ally, Quaternion.identity);
+            Show(view.ally, new Pose { Rise = 1, Ready = 1, Aim = view.boss.captain.ChestCenter });
+            view.player.gripR = view.turret.gripR; view.player.gripL = view.turret.gripL;
+            view.player.marker.gameObject.SetActive(false);
+            view.turret.Tick(10, true, rig.Aim(new Vector2(0.25f, 0.05f)).GetPoint(14), 0, false, null);
+            Shot("bossduck", 2, 0, 0, 0.8f, new Vector2(0.25f, 0.05f));
             Shot("boss", 2, 1, 0, 0.8f, new Vector2(0.25f, 0.05f));
             eye.SetPositionAndRotation(new Vector3(-1.5f, 1.6f, 9.5f), Quaternion.Euler(3, 0, 0));
             Picture(view, "gunboat", 0.6f);

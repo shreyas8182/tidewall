@@ -27,7 +27,7 @@ namespace Tidewall.Rules
             if (player.WantsPeek)
             {
                 upFor += dt;
-                if ((danger && upFor > 0.4) || player.Ammo == 0 || upFor > 3.2 || (!hasTarget && upFor > 0.8))
+                if ((danger && upFor > 0.4) || player.Ammo == 0 || player.Overheated || upFor > 3.2 || (!hasTarget && upFor > 0.8))
                 {
                     player.SetPeek(false);
                     reloadSoon |= player.Ammo < 3;
@@ -38,12 +38,12 @@ namespace Tidewall.Rules
             {
                 rest -= dt;
                 if (reloadSoon && player.IsDucked) { player.RequestReload(); reloadSoon = false; }
-                if (rest <= 0 && !player.Reloading && !danger && hasTarget) { player.SetPeek(true); upFor = 0; }
+                if (rest <= 0 && !player.Reloading && !player.Overheated && !danger && hasTarget) { player.SetPeek(true); upFor = 0; }
             }
 
             settle = onTarget && player.IsUp ? settle + dt : 0;
-            if (settle < 0.13) return false;
-            settle = -0.12;
+            if (settle < (player.Mounted ? 0.04 : 0.13)) return false;
+            if (!player.Mounted) settle = -0.12; // the turret just keeps firing
             return true;
         }
 

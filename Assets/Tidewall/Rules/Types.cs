@@ -31,6 +31,8 @@ namespace Tidewall.Rules
         ComboReset, PlayerHit, BoatSpawn, BoatHit, FerryDrop, PhaseChange, FinalPhase, End,
         MoveStart, MoveDone, GrenadeThrow, WipeStart, WipeDone,
         BossSpawn, BossAim, BossFire, BossHit, BossDown, TntHit, FuseLit,
+        Mounted, Overheat, Cooled, BackupIn, BackupShot,
+        OrderGiven, OrderDone, OrderMissed,
     }
 
     /// <summary>Something that happened during a step. Only the fields that suit the type are set.</summary>
@@ -42,6 +44,7 @@ namespace Tidewall.Rules
         public int BoatId;
         public RivalType Rival;
         public BoatType Boat;
+        public OrderKind Order;
         public HitZone Zone;
         public ShotTarget Target;
         public int Points, Health, Index;

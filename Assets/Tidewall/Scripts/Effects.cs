@@ -23,6 +23,10 @@ namespace Tidewall.Game
         private readonly List<Pellet> flying = new List<Pellet>();
         private readonly Stack<Pellet> sparePellets = new Stack<Pellet>();
         private readonly Dictionary<(int, Color), Material> tints = new Dictionary<(int, Color), Material>();
+        private sealed class Wave { public MeshRenderer Renderer; public float Age, Life, From, To; public Color Color; }
+        private readonly Wave[] waves = new Wave[6];
+        private int nextWave;
+        private Light flare;
         private readonly MeshRenderer[] glints = new MeshRenderer[5];
         private static readonly int Tint = Shader.PropertyToID("_Tint");
 
@@ -33,6 +37,52 @@ namespace Tidewall.Game
                 glints[i] = Make("Glint", quad, new Material(glint));
                 glints[i].enabled = false;
             }
+            var ring = RingTexture();
+            for (var i = 0; i < waves.Length; i++)
+            {
+                var look = new Material(flames.GetComponent<ParticleSystemRenderer>().sharedMaterial) { mainTexture = ring };
+                waves[i] = new Wave { Renderer = Make("Shock ring", quad, look), Life = 1, Age = 1 };
+                waves[i].Renderer.enabled = false;
+            }
+            flare = new GameObject("Muzzle light", typeof(Light)).GetComponent<Light>();
+            flare.transform.SetParent(transform, false);
+            flare.type = LightType.Point;
+            flare.range = 7;
+            flare.shadows = LightShadows.None;
+            flare.enabled = false;
+        }
+
+        private static Texture2D RingTexture()
+        {
+            const int size = 128;
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            for (var y = 0; y < size; y++) for (var x = 0; x < size; x++)
+            {
+                float r = new Vector2(x - size / 2 + 0.5f, y - size / 2 + 0.5f).magnitude / (size / 2f);
+                var a = r > 0.96f ? 0 : Mathf.Exp(-Mathf.Pow((r - 0.86f) / 0.06f, 2)) + 0.25f * Mathf.Pow(Mathf.Clamp01(r / 0.86f), 5) * (r < 0.86f ? 1 : 0);
+                t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(a)));
+            }
+            t.Apply();
+            return t;
+        }
+
+        /// <summary>A shock ring that races outwards and fades.</summary>
+        public void Ring(Vector3 at, Vector3 facing, Color color, float size, float life)
+        {
+            var w = waves[nextWave++ % waves.Length];
+            w.Renderer.transform.SetPositionAndRotation(at, Quaternion.LookRotation(facing));
+            w.Age = 0; w.Life = life; w.From = size * 0.08f; w.To = size; w.Color = color;
+            w.Renderer.enabled = true;
+        }
+
+        /// <summary>The flash at a muzzle: a lick of flame and a blink of light on whatever is near.</summary>
+        public void MuzzleFlash(Vector3 at, Vector3 way, Color color, float size)
+        {
+            Fire(at + way * (size * 0.4f), way * 2, size, 0.06f);
+            flare.transform.position = at + way * 0.3f;
+            flare.color = color;
+            flare.intensity = 9 * size;
+            flare.enabled = true;
         }
 
         private MeshRenderer Make(string label, Mesh mesh, Material material)
@@ -109,6 +159,8 @@ namespace Tidewall.Game
             flames.Clear();
             fumes.Clear();
             foreach (var g in glints) g.enabled = false;
+            foreach (var w in waves) { w.Age = w.Life; w.Renderer.enabled = false; }
+            flare.enabled = false;
         }
 
         public void Burst(Vector3 point, Vector3 normal, Color color, int count, float speed, float size = 0.018f)
@@ -207,6 +259,16 @@ namespace Tidewall.Game
 
         public void Tick(float dt)
         {
+            if (flare.enabled && (flare.intensity *= Mathf.Exp(-dt * 30)) < 0.05f) flare.enabled = false;
+            foreach (var w in waves)
+            {
+                if (w.Age >= w.Life) continue;
+                w.Age += dt;
+                var u = Mathf.Clamp01(w.Age / w.Life);
+                w.Renderer.enabled = u < 1;
+                w.Renderer.transform.localScale = Vector3.one * Mathf.Lerp(w.From, w.To, 1 - (1 - u) * (1 - u));
+                w.Renderer.sharedMaterial.SetColor(Tint, w.Color * (1 - u) * (1 - u));
+            }
             for (var i = flying.Count - 1; i >= 0; i--)
             {
                 var p = flying[i];

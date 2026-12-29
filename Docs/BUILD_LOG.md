@@ -89,3 +89,16 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Built in Rider: `DayReport.cs` with 7 tests, saving each finished round in the day's totals, the "Today at the booth" screen (F9 on the title), and a paused round going back to the title after 60 idle seconds.
 - Reviewed outside Rider. No changes were needed.
 - Checked: rule tests 60 of 60, and in the Unity editor the empty report screen opened and an abandoned pause returned to the title with the sound back on. The totals with real rounds have only been checked by the tests.
+
+## 29 December 2026: cover-shooter roll, Overwatch, backup, turret, bigger blast
+
+- I said the roll looked bad, the purple sharpshooters were too hard at the last wall, and 90 seconds got boring. I asked for a roll like the big cover shooters, a voice with film-style subtitles, backup, a turret for the boss and a better ship explosion. Claude Code did the work in this entry, outside Rider.
+- Moving: a low sprint, one roll over the shoulder with a hand planted on the deck, back up, and a slide in behind the wall. It replaces a chain of ball rolls. All poses are made in code. The first move now takes 2.1 seconds and the second 2.9.
+- Overwatch (`Radio.cs`): one short subtitle at a time, with radio clicks. Urgent lines cut in and tips wait for quiet. There is no spoken voice.
+- Orders (`Orders.cs`): three short jobs a round, for 250 to 400 bonus points. Missing one costs nothing.
+- Backup: a teammate runs in at the last wall and shoots sharpshooters before they fire. Rivals also aim a little slower from 30 seconds on.
+- Turret: takes over when the Iron Tide arrives. Hold to fire; it overheats, and cools faster in cover. The boss now has 120 health and the TNT takes 40 hits or 2 grenades.
+- Blast: white-hot flash, shock rings, a moment of slow motion, four more blasts along the hull and a smoke column. Beating the captain now sets off a chain of explosions too. Fires burn on the pier from the second wall on.
+- Fixed while testing: the turret hid the whole view in first person, a boss warning was dropped when another line was on air, the blast's flash washed out the screen, and the booth report never closed by itself.
+- Checked: 66 of 66 rule tests. Scripted fights in the Unity editor won both ways (captain and TNT). One full scripted round in the web build with real page key and mouse events: order cards, backup, holding to fire, grenades on the TNT, the blast and the results screen.
+- Not checked: real players. The new boss, turret and backup numbers were reasoned, not measured in simulated rounds. Nobody has listened to the new sounds yet.

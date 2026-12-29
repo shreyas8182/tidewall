@@ -20,8 +20,14 @@ namespace Tidewall.Rules
         /// <summary>True while running between walls: no peeking, shooting or throwing.</summary>
         public bool Running { get; private set; }
 
+        /// <summary>True once the player has the turret instead of the marker.</summary>
+        public bool Mounted { get; private set; }
+        /// <summary>Turret heat, 0 to 1. At 1 it locks until it has cooled.</summary>
+        public double Heat;
+        public bool Overheated { get; private set; }
+
         private readonly Action<GameEvent> emit;
-        private double cooldown, throwCooldown;
+        private double cooldown, throwCooldown, sinceShot;
 
         public Player(Action<GameEvent> emit) { this.emit = emit; }
 
@@ -42,7 +48,7 @@ namespace Tidewall.Rules
 
         public void RequestReload()
         {
-            if (!IsDucked || WantsPeek || Reloading || Wiping || Ammo >= Config.Player.Ammo) return;
+            if (Mounted || !IsDucked || WantsPeek || Reloading || Wiping || Ammo >= Config.Player.Ammo) return;
             ReloadLeft = Config.Player.ReloadTime;
             emit(new GameEvent { Type = EventType.ReloadStart });
         }
@@ -62,6 +68,14 @@ namespace Tidewall.Rules
             Grenades--;
             emit(new GameEvent { Type = EventType.GrenadeThrow });
             return true;
+        }
+
+        public void Mount()
+        {
+            Mounted = true;
+            Ammo = Config.Player.Ammo;
+            ReloadLeft = 0;
+            emit(new GameEvent { Type = EventType.Mounted });
         }
 
         public void StartRun()
@@ -85,6 +99,17 @@ namespace Tidewall.Rules
         public bool TryFire()
         {
             if (!IsUp || cooldown > 0) return false;
+            if (Mounted)
+            {
+                if (Overheated) return false;
+                cooldown = Config.Turret.Interval;
+                sinceShot = 0;
+                Heat = Math.Min(1, Heat + Config.Turret.Heat);
+                if (Heat < 1) return true;
+                Overheated = true;
+                emit(new GameEvent { Type = EventType.Overheat });
+                return true;
+            }
             cooldown = Config.Player.FireInterval;
             if (Ammo == 0)
             {
@@ -99,6 +124,13 @@ namespace Tidewall.Rules
         {
             cooldown = Math.Max(0, cooldown - dt);
             throwCooldown = Math.Max(0, throwCooldown - dt);
+            sinceShot += dt;
+            if (Heat > 0 && sinceShot > Config.Turret.CoolAfter) Heat = Math.Max(0, Heat - dt * (IsDucked ? Config.Turret.CoolDucked : Config.Turret.Cool));
+            if (Overheated && Heat <= Config.Turret.Ready)
+            {
+                Overheated = false;
+                emit(new GameEvent { Type = EventType.Cooled });
+            }
             Peek = Math.Min(1, Math.Max(0, Peek + (WantsPeek ? dt / Config.Player.PeekTime : -dt / Config.Player.DuckTime)));
             if (Peek > 1 - 1e-6) Peek = 1;
             if (Peek < 1e-6) Peek = 0;

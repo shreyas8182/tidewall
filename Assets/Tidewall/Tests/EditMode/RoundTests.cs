@@ -453,11 +453,13 @@ namespace Tidewall.Rules.Tests
             var round = NewRound(7);
             while (round.Stage < 2) round.Step(Dt); // each new cover gives health back
             round.Player.Health = 3;
-            while (!round.Over) round.Step(Dt);
+            round.Drain();
+            var assists = 0;
+            while (!round.Over) { round.Step(Dt); assists += round.Drain().Where(e => e.Type == EventType.BackupShot).Sum(e => e.Points); }
             Assert.That(round.Time, Is.EqualTo(90).Within(0.05));
             Assert.That(round.Survived, Is.True);
             Assert.That(round.Scoring.HealthBonus, Is.EqualTo(300));
-            Assert.That(round.Scoring.Score, Is.EqualTo(300));
+            Assert.That(round.Scoring.Score, Is.EqualTo(300 + assists), "only the teammate scored");
         }
 
         [Test]
@@ -567,21 +569,22 @@ namespace Tidewall.Rules.Tests
             var round = AtBoss(4);
             StandUp(round);
             Fire(round, ShotTarget.Boss(HitZone.Shield));
-            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 1));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - Config.Boss.HullDamage));
             Fire(round, ShotTarget.Boss(HitZone.Body));
-            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 3));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - Config.Boss.HullDamage - Config.Boss.BodyDamage));
             Fire(round, ShotTarget.Boss(HitZone.Head));
-            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 6));
+            var left = round.Boss.Health;
+            Assert.That(left, Is.EqualTo(Config.Boss.Health - Config.Boss.HullDamage - Config.Boss.BodyDamage - Config.Boss.HeadDamage));
             round.Explode(new int[0], true);
-            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 10));
-            while (round.Boss.Health > Config.Boss.HeadDamage) { round.Player.Ammo = 8; Fire(round, ShotTarget.Boss(HitZone.Head)); }
+            Assert.That(round.Boss.Health, Is.EqualTo(left - Config.Boss.GrenadeDamage));
+            while (round.Boss.Health > Config.Boss.HeadDamage) { round.Player.Heat = 0; Fire(round, ShotTarget.Boss(HitZone.Head)); }
             var before = round.Scoring.Score;
             Fire(round, ShotTarget.Boss(HitZone.Head));
             Assert.That(round.Boss.Active, Is.False);
             Assert.That(round.Scoring.Score - before, Is.GreaterThanOrEqualTo(1500));
-            var hits = round.Scoring.Hits;
+            var score = round.Scoring.Score;
             Fire(round, ShotTarget.Boss(HitZone.Head));
-            Assert.That(round.Scoring.Hits, Is.EqualTo(hits), "a sunk boss cannot be hit");
+            Assert.That(round.Scoring.Score, Is.EqualTo(score), "a sunk boss cannot be hit");
         }
 
         [Test]
@@ -592,6 +595,7 @@ namespace Tidewall.Rules.Tests
             for (var i = 0; i < Config.Boss.TntHits; i++)
             {
                 Assert.That(round.Boss.FuseLit, Is.False);
+                round.Player.Heat = 0;
                 Fire(round, ShotTarget.Boss(HitZone.Tnt));
             }
             Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health), "the TNT has its own count");
@@ -693,6 +697,125 @@ namespace Tidewall.Rules.Tests
             while (!played.Over) { if (bot.Step(played, Dt, true)) played.Shoot(() => bot.Target); played.Step(Dt); }
             Assert.That(Rank.Of(played).Grade, Is.GreaterThan(Rank.Of(idle).Grade + 20));
             Assert.That(Rank.Of(played).Grade, Is.InRange(0, 100));
+        }
+
+        [Test]
+        public void TheTurretOverheatsLocksAndCoolsFasterInCover()
+        {
+            var cooled = new double[2];
+            foreach (var ducked in new[] { false, true })
+            {
+                var round = AtBoss(4);
+                StandUp(round);
+                Assert.That(round.Player.Mounted, Is.True);
+                int shots = 0, ammo = round.Player.Ammo;
+                while (!round.Player.Overheated && shots < 500) { round.Player.Step(Config.Turret.Interval); if (round.Shoot(() => ShotTarget.None)) shots++; }
+                Assert.That(shots, Is.EqualTo((int)Math.Ceiling(1 / Config.Turret.Heat)).Within(1));
+                Assert.That(round.Player.Ammo, Is.EqualTo(ammo), "it never needs a reload");
+                round.Player.Step(1);
+                Assert.That(round.Player.Overheated && !round.Shoot(() => ShotTarget.None), Is.True, "locked until it cools");
+                var player = new Player(_ => { });
+                player.Mount();
+                StandUpAlone(player);
+                while (!player.Overheated) { player.Step(Config.Turret.Interval); player.TryFire(); }
+                if (ducked) player.SetPeek(false);
+                double time = 0;
+                while (player.Overheated && time < 10) { player.Step(Dt); time += Dt; }
+                cooled[ducked ? 1 : 0] = time;
+            }
+            Assert.That(cooled[1], Is.LessThan(cooled[0] * 0.75));
+        }
+
+        private static void StandUpAlone(Player player) { player.SetPeek(true); while (!player.IsUp) player.Step(Dt); }
+
+        [Test]
+        public void TurretShotsLeaveTheComboAndAccuracyAlone()
+        {
+            var round = AtBoss(4);
+            StandUp(round);
+            int shots = round.Scoring.Shots, streak = round.Scoring.Streak;
+            Fire(round, ShotTarget.Boss(HitZone.Body));
+            Fire(round, ShotTarget.None);
+            Assert.That((round.Scoring.Shots, round.Scoring.Streak), Is.EqualTo((shots, streak)));
+        }
+
+        [Test]
+        public void SteadyTurretFireOnTheCaptainSinksTheBossInTime()
+        {
+            var round = AtBoss(4);
+            var from = round.Time;
+            while (round.Boss.Active && !round.Over)
+            {
+                round.Player.Health = 5;
+                Array.Clear(round.Director.Rivals, 0, 4);
+                round.Player.SetPeek(!round.Boss.Attacking && !round.Player.Overheated);
+                round.Shoot(() => ShotTarget.Boss(HitZone.Body));
+                round.Step(Dt);
+            }
+            Assert.That(round.Boss.Active, Is.False);
+            Assert.That(round.Time - from, Is.InRange(2.5, 14));
+        }
+
+        [Test]
+        public void BackupComesAtTheLastWallAndDropsSharpshooters()
+        {
+            var round = NewRound(9);
+            while (round.Stage < 2) { round.Player.Health = 5; Assert.That(round.Backup, Is.False); round.Step(Dt); }
+            Assert.That(round.Drain().Count(e => e.Type == EventType.BackupIn), Is.EqualTo(1));
+            Run(round, Config.Backup.First);
+            Array.Clear(round.Director.Rivals, 0, 4);
+            Place(round, RivalType.Sharpshooter);
+            var score = round.Scoring.Score;
+            var events = Run(round, 0.7);
+            Assert.That(events.Count(e => e.Type == EventType.BackupShot && e.Downed), Is.EqualTo(1));
+            Assert.That(events.Any(e => e.Type == EventType.RivalFire && e.Spot == 0), Is.False);
+            Assert.That(round.Scoring.Score - score, Is.EqualTo(Config.Score.Assist));
+        }
+
+        [Test]
+        public void AnOrderPaysOnceAndRunsOut()
+        {
+            foreach (var win in new[] { true, false })
+            {
+                var round = NewRound(5);
+                while (round.Orders.Kind == OrderKind.None) { round.Player.Health = 5; round.Step(Dt); }
+                Assert.That(round.Orders.Kind, Is.EqualTo(OrderKind.Splats));
+                round.Drain();
+                for (var i = 0; win && i < 3; i++) { Place(round, RivalType.Sharpshooter); StandUp(round); Fire(round, ShotTarget.Rival(0, HitZone.Body)); }
+                var events = Run(round, 16);
+                Assert.That(events.Count(e => e.Type == EventType.OrderDone && e.Points == 250), Is.EqualTo(win ? 1 : 0));
+                Assert.That(events.Count(e => e.Type == EventType.OrderMissed), Is.EqualTo(win ? 0 : 1));
+            }
+        }
+
+        [Test]
+        public void OverwatchSpeaksUpButNeverTalksNonStop()
+        {
+            for (uint seed = 0; seed < 8; seed++)
+            {
+                var round = NewRound(seed);
+                var bot = new Bot();
+                var radio = new Radio();
+                var lines = new List<string>();
+                double talking = 0;
+                while (!round.Over)
+                {
+                    if (bot.Step(round, Dt, true)) round.Shoot(() => bot.Target);
+                    round.Step(Dt);
+                    round.Player.Health = Math.Max(round.Player.Health, 2);
+                    foreach (var e in round.Drain()) radio.Hear(round, e);
+                    var before = radio.Count;
+                    radio.Step(round, Dt);
+                    if (radio.Line == null) continue;
+                    talking += Dt;
+                    if (lines.Count == 0 || radio.Count != before || lines[lines.Count - 1] != radio.Line) lines.Add(radio.Line);
+                }
+                Assert.That(lines.Count, Is.InRange(12, 45), $"seed {seed}");
+                Assert.That(talking / round.Time, Is.InRange(0.3, 0.8), $"seed {seed}");
+                Assert.That(lines.Any(l => l.Contains("Backup on your left")), $"seed {seed}: backup");
+                Assert.That(lines.Any(l => l.StartsWith("Gunboat")), $"seed {seed}: boss");
+                Assert.That(lines.All(l => l.Length < 72), "short enough to read");
+            }
         }
 
         [Test]

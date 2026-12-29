@@ -10,6 +10,7 @@ namespace Tidewall.Rules
         public readonly Player Player;
         public readonly SpawnDirector Director;
         public readonly Boats Boats;
+        public readonly Orders Orders;
         /// <summary>The gunboat, once it has come in.</summary>
         public Boss Boss { get; private set; }
 
@@ -21,7 +22,7 @@ namespace Tidewall.Rules
         public int Stage { get; private set; }
         public double MoveLeft { get; private set; }
         public bool Moving => MoveLeft > 0;
-        public double MoveProgress => Moving ? 1 - MoveLeft / Config.Player.MoveTime : 0;
+        public double MoveProgress => Moving ? 1 - MoveLeft / moveTime : 0;
         /// <summary>Seconds taken off the clock by hits.</summary>
         public double TimeLost { get; private set; }
         public double TimeLeft => Math.Max(0, Config.Timing.Duration - Time - TimeLost);
@@ -29,7 +30,9 @@ namespace Tidewall.Rules
         private readonly Action<GameEvent> emit;
         private List<GameEvent> events = new List<GameEvent>(), drained = new List<GameEvent>();
         private bool inFinal, due;
-        private double mercy;
+        private double mercy, backupWait, moveTime = 1;
+        /// <summary>True once a teammate is covering the player.</summary>
+        public bool Backup { get; private set; }
         private readonly double[] seen = new double[Config.Rivals.Spots + 1];
         private readonly bool[] timed = new bool[Config.Rivals.Spots + 1];
 
@@ -39,6 +42,7 @@ namespace Tidewall.Rules
             Player = new Player(emit);
             Director = new SpawnDirector(random, emit);
             Boats = new Boats(random, emit);
+            Orders = new Orders(emit);
         }
 
         /// <summary>Events since the last call. The list is reused by the call after next.</summary>
@@ -55,6 +59,7 @@ namespace Tidewall.Rules
             if (Over || Moving || !Player.TryFire()) return false;
             var target = Live(aim());
             emit(new GameEvent { Type = EventType.Shot, Target = target });
+            if (Player.Mounted) { Spray(target); return true; }
             Scoring.Shots++;
 
             if (target.Kind == TargetKind.Rival && target.Zone != HitZone.Shield)
@@ -67,8 +72,7 @@ namespace Tidewall.Rules
             }
             else if (target.Kind == TargetKind.Boss)
             {
-                if (target.Zone == HitZone.Tnt && !Boss.FuseLit) HitTnt(1);
-                else HitBoss(target.Zone == HitZone.Head ? Config.Boss.HeadDamage : target.Zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, target.Zone);
+                StrikeBoss(target.Zone);
                 Scoring.ExtendCombo();
             }
             else if (target.Kind == TargetKind.Boat)
@@ -82,6 +86,23 @@ namespace Tidewall.Rules
                 BreakCombo();
             }
             return true;
+        }
+
+        /// <summary>A shot from the turret. It scores, but it neither builds nor breaks the combo, and leaves accuracy alone.</summary>
+        private void Spray(ShotTarget target)
+        {
+            if (target.Kind == TargetKind.Rival)
+            {
+                if (target.Zone != HitZone.Shield) HitRival(target.Id, target.Zone, false);
+            }
+            else if (target.Kind == TargetKind.Boat) HitBoat(Boats.Find(target.Id));
+            else if (target.Kind == TargetKind.Boss) StrikeBoss(target.Zone);
+        }
+
+        private void StrikeBoss(HitZone zone)
+        {
+            if (zone == HitZone.Tnt && !Boss.FuseLit) HitTnt(1);
+            else HitBoss(zone == HitZone.Head ? Config.Boss.HeadDamage : zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, zone);
         }
 
         /// <summary>A paint grenade burst next to these cover spots. It reaches rivals who are hiding too.</summary>
@@ -102,6 +123,10 @@ namespace Tidewall.Rules
             Stage++;
             Player.EndRun();
             emit(new GameEvent { Type = EventType.MoveDone, Index = Stage });
+            if (Stage != Config.Backup.Stage) return;
+            Backup = true;
+            backupWait = Config.Backup.First;
+            emit(new GameEvent { Type = EventType.BackupIn });
         }
 
         public void Step(double dt)
@@ -118,7 +143,8 @@ namespace Tidewall.Rules
             {
                 Phase = phase;
                 emit(new GameEvent { Type = EventType.PhaseChange, Index = phase });
-                MoveLeft = Config.Player.MoveTime;
+                MoveLeft = moveTime = Config.Player.MoveTime(phase);
+                Orders.Cancel();
                 Player.StartRun();
                 Director.Retreat();
                 emit(new GameEvent { Type = EventType.MoveStart, Index = phase });
@@ -148,12 +174,15 @@ namespace Tidewall.Rules
             if (Boss == null && !due && TimeLeft <= Config.Boss.At)
             {
                 Boss = new Boss(emit);
+                Player.Mount();
                 Director.Retreat(); // the pier clears, and one escort comes back
             }
             var fight = Boss != null && Boss.Active;
             foreach (var spot in Director.Step(dt, clock, Player.Exposed && !holdFire, holdFire, fight ? Config.Boss.Escort : 9, !fight || !Boss.Attacking,
                 Player.Health <= Config.Rivals.HurtAt ? Config.Rivals.HurtScale : 1))
                 if (Struck(spot)) return;
+            if (Boss == null) Orders.Step(dt, Stage);
+            if (Backup) Cover(dt);
             var whole = Boss != null && !Boss.Blown;
             var shot = Boss != null && Boss.Step(dt);
             if (whole && Boss.Blown) BlowUp();
@@ -163,6 +192,23 @@ namespace Tidewall.Rules
                 if (Struck(-1)) return;
             }
             Watch(dt);
+        }
+
+        /// <summary>The teammate picks whoever is closest to firing: sharpshooters go down, others have to start aiming again.</summary>
+        private void Cover(double dt)
+        {
+            if ((backupWait -= dt) > 0) return;
+            Rival worst = null;
+            foreach (var r in Director.Rivals)
+            {
+                if (r == null || r.State != RivalState.Aiming || r.AimProgress < Config.Backup.Waits) continue;
+                if (worst == null || (r.Type == RivalType.Sharpshooter) != (worst.Type == RivalType.Sharpshooter) ? r.Type == RivalType.Sharpshooter || worst == null : r.AimProgress > worst.AimProgress) worst = r;
+            }
+            if (worst == null) return;
+            backupWait = Config.Backup.Every;
+            var down = worst.Type == RivalType.Sharpshooter && worst.Damage(worst.Health);
+            if (!down) worst.Suppress();
+            emit(new GameEvent { Type = EventType.BackupShot, Spot = worst.Spot, Rival = worst.Type, Downed = down, Points = down ? Scoring.Flat(Config.Score.Assist) : 0 });
         }
 
         /// <summary>Paint reached the wall. Costs health and time if the player is up. Returns true if that ended the round.</summary>
@@ -250,6 +296,8 @@ namespace Tidewall.Rules
                 Type = EventType.RivalHit, Spot = spot, Rival = rival.Type, Zone = zone, Points = points,
                 Risk = risk, Downed = downed, ByBarrel = byBarrel, ByGrenade = byGrenade,
             });
+            var bonus = Orders.Hit(rival.Type, zone, downed);
+            if (bonus > 0) emit(new GameEvent { Type = EventType.OrderDone, Spot = spot, Points = Scoring.Flat(bonus) });
         }
 
         private void HitBoat(Boat boat)

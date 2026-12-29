@@ -146,6 +146,7 @@ namespace Tidewall.Game
         private void ShowReport()
         {
             state = State.Report;
+            left = ResultsIdle;
             hud.Report(scores.Report, ShowTitle);
         }
 
@@ -153,7 +154,7 @@ namespace Tidewall.Game
 
         private void Update()
         {
-            var dt = Mathf.Min(Time.deltaTime, MaxFrame);
+            var dt = Mathf.Min(Time.deltaTime, MaxFrame) * (paused ? 1 : view.Pace);
             Keys();
             if (paused)
             {
@@ -189,7 +190,9 @@ namespace Tidewall.Game
                     if (Keyboard.current?.anyKey.isPressed == true || Pointer.current?.delta.ReadValue().sqrMagnitude > 0) left = ResultsIdle;
                     if ((left -= dt) <= 0) ShowTitle(); // ready for the next person in line
                     break;
-                case State.Report: break;
+                case State.Report:
+                    if ((left -= dt) <= 0) ShowTitle();
+                    break;
             }
             if (state != State.Title) view.Aim = aim;
             view.Tick(dt, round);
@@ -205,7 +208,8 @@ namespace Tidewall.Game
             round.Player.SetPeek(Keyboard.current?.spaceKey.isPressed == true || mouse?.rightButton.isPressed == true || hud.TouchPeek);
 
             Step(dt);
-            if (state == State.Play && (mouse?.leftButton.wasPressedThisFrame == true || TouchShot()))
+            var held = round.Player.Mounted && (mouse?.leftButton.isPressed == true || TouchHeld());
+            if (state == State.Play && (held || mouse?.leftButton.wasPressedThisFrame == true || TouchShot()))
             {
                 view.Aim = aim;
                 view.Fire(round);
@@ -246,6 +250,9 @@ namespace Tidewall.Game
 
         private bool TouchShot() => Touchscreen.current != null
             && Touchscreen.current.touches.Any(t => t.press.wasPressedThisFrame && !OnButton(t.position.ReadValue()));
+
+        private bool TouchHeld() => Touchscreen.current != null
+            && Touchscreen.current.touches.Any(t => t.press.isPressed && !OnButton(t.position.ReadValue()));
 
         private bool OnButton(Vector2 at)
         {

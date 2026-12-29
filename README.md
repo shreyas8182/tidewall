@@ -12,17 +12,20 @@ Built for the Cloud9 x JetBrains Sky's the Limit Hackathon 2026, Category 3: Eve
 | Key | Action |
 | --- | --- |
 | Hold Space | Stand up and peek. Let go to duck |
-| Mouse, click | Aim, shoot |
+| Mouse, click | Aim, shoot. Hold the click on the turret |
 | G | Throw a paint grenade |
 | Q | Wipe your goggles and get health back (once a round) |
 | R | Reload |
 | V | Switch camera |
 | M | Sound on or off |
 | Esc | Pause |
+| F9 | On the title: today's totals for booth staff |
 
 - You have 5 health. A hit also costs 2 seconds.
-- At 30 and 60 seconds your soldier rolls to new cover. Nobody can hit you on the way.
-- With 25 seconds left the Iron Tide arrives. Beat the captain for 1,500 points, or light the TNT on deck for 1,000: 5 hits or 2 grenades.
+- Overwatch talks you through it in subtitles: threats, tips, and short orders that pay a bonus.
+- At 30 and 60 seconds your soldier sprints, rolls and slides to new cover. Nobody can hit you on the way.
+- At the last wall a teammate joins you and goes for the purple sharpshooters.
+- With 25 seconds left the Iron Tide arrives and you get a turret. It never runs dry, but it overheats. Beat the captain for 1,500 points, or light the TNT on deck for 1,000: 40 turret hits or 2 grenades.
 - Beat the top score of the day and you are today's champion.
 
 ## Run it

@@ -16,7 +16,11 @@ namespace Tidewall.Game
             { new Vector3(-6.6f, 0, 10.6f), new Vector3(-3.7f, 0, 7.6f), new Vector3(0.35f, 0, 10.8f), new Vector3(-1.2f, 0, 11.4f) },
         };
         /// <summary>Spots with a sandbag wall in front instead of one of the pier's crates.</summary>
-        public static readonly Vector3[] Barricades = { new Vector3(8.2f, 0, 8.72f), new Vector3(-6.6f, 0, 9.85f), new Vector3(-1.2f, 0, 10.7f) };
+        public static readonly Vector3[] Barricades = { new Vector3(8.2f, 0, 8.72f), new Vector3(-6.6f, 0, 9.85f), new Vector3(-1.2f, 0, 10.7f), new Vector3(-7.3f, 0, 6.75f) };
+        /// <summary>Where the teammate fights from once backup comes, and where they run in from.</summary>
+        public static readonly Vector3 Ally = new Vector3(-7.3f, 0, 6.0f), AllyFrom = new Vector3(-9.3f, 0, 0.4f);
+        /// <summary>The mounted gun, measured from the last wall.</summary>
+        public static readonly Vector3 Turret = new Vector3(-0.42f, 1.30f, 0.60f);
         public static Vector3 Spot(int stage, int spot) => Spots[stage, spot];
         public const float PierEnd = 14.2f, PierHalfWidth = 13, Water = -1.7f;
         public const float SunBearing = 0.36f, SunHeight = 0.2f, SunsetHeight = 0.075f;

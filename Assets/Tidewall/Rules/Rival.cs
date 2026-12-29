@@ -80,6 +80,9 @@ namespace Tidewall.Rules
             return true;
         }
 
+        /// <summary>Near misses make a rival start aiming all over again.</summary>
+        public void Suppress() { if (State == RivalState.Aiming) Time = 0; }
+
         /// <summary>Advances the state machine. Returns true on the step a shot reaches the player's position.</summary>
         public bool Step(double dt, RivalContext ctx)
         {

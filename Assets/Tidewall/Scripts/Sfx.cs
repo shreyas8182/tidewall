@@ -9,6 +9,7 @@ namespace Tidewall.Game
         Shoot, RivalShot, Splat, Splash, Clang, Wall, Hurt, ComboLost, Glint, GlintFast, Dry, Reload, ReloadDone,
         BoatGold, BoatHorn, Gold, Explosion, Final, Count, Go, Click, Win, Lose,
         Throw, Burst, Boom, Step, Wipe, Healed, Move, Spin, Fuse, Blast, Roll,
+        Slide, Turret, Overheat, RadioOn, RadioOff, Order, OrderDone,
     }
 
     /// <summary>Plays sounds. Every one is synthesised at start-up, so there are no audio files to license.</summary>
@@ -208,6 +209,13 @@ namespace Tidewall.Game
                     for (var i = 0; i < 9; i++) t.Hiss(Filter.Band, 900 + i * 170, 500, 0.12f, 0.22f, 1.1f + i * 0.21f, 2);
                     break;
                 case Sound.Roll: t = new Track(0.42f).Hiss(Filter.Low, 900, 140, 0.16f, 0.9f).Tone(Wave.Sine, 105, 48, 0.14f, 0.7f).Hiss(Filter.Band, 1300, 600, 0.3f, 0.28f, 0.06f, 1.4f); break;
+                case Sound.Slide: t = new Track(0.55f).Hiss(Filter.Band, 1500, 500, 0.5f, 0.5f, 0, 1.1f).Hiss(Filter.Low, 500, 150, 0.4f, 0.4f); break;
+                case Sound.Turret: t = new Track(0.17f).Hiss(Filter.Band, 1900, 420, 0.10f, 0.75f).Tone(Wave.Triangle, 210, 62, 0.11f, 0.8f).Hiss(Filter.High, 4200, 2600, 0.05f, 0.16f, 0.04f); break;
+                case Sound.Overheat: t = new Track(1.3f).Hiss(Filter.High, 3600, 2200, 1.25f, 0.42f, 0, 1.2f).Tone(Wave.Square, 620, 590, 0.12f, 0.07f).Tone(Wave.Square, 620, 590, 0.12f, 0.07f, 0.18f); break;
+                case Sound.RadioOn: t = new Track(0.30f).Hiss(Filter.Band, 1900, 1700, 0.16f, 0.4f, 0, 3).Tone(Wave.Sine, 1180, 1180, 0.05f, 0.14f, 0.05f).Tone(Wave.Sine, 1560, 1560, 0.09f, 0.14f, 0.11f); break;
+                case Sound.RadioOff: t = new Track(0.20f).Tone(Wave.Sine, 980, 940, 0.05f, 0.09f).Hiss(Filter.Band, 2100, 1300, 0.15f, 0.3f, 0.03f, 3); break;
+                case Sound.Order: t = new Track(0.6f).Chord(Wave.Triangle, new[] { 392f, 392, 587 }, 0.24f, 0.2f, 0.11f); break;
+                case Sound.OrderDone: t = new Track(0.9f).Chord(Wave.Triangle, new[] { 587f, 784, 988, 1175 }, 0.4f, 0.22f, 0.08f); break;
                 case Sound.Healed: t = new Track(0.5f).Chord(Wave.Sine, new[] { 523f, 784, 1047 }, 0.34f, 0.24f, 0.07f); break;
                 case Sound.Move: t = new Track(0.8f).Tone(Wave.Square, 2350, 2250, 0.16f, 0.07f).Tone(Wave.Square, 2350, 2500, 0.42f, 0.08f, 0.22f).Hiss(Filter.Band, 2600, 2300, 0.6f, 0.14f, 0, 5); break;
                 case Sound.Win: t = new Track(1f).Chord(Wave.Triangle, new[] { 523f, 659, 784, 1047 }, 0.5f, 0.24f, 0.14f); break;
