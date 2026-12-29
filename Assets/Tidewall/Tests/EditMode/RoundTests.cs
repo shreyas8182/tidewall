@@ -1,0 +1,357 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+
+namespace Tidewall.Rules.Tests
+{
+    public class RoundTests
+    {
+        private const double Dt = Config.Step;
+
+        private static Round NewRound(uint seed) => new Round(new SeededRandom(seed));
+
+        private static List<GameEvent> Run(Round round, double seconds)
+        {
+            var all = new List<GameEvent>();
+            for (double t = 0; t < seconds; t += Dt) { round.Step(Dt); all.AddRange(round.Drain()); }
+            return all;
+        }
+
+        private static void StandUp(Round round) { round.Player.SetPeek(true); round.Player.Peek = 1; }
+
+        /// <summary>Puts a rival of a known type in spot 0, in a known state.</summary>
+        private static Rival Place(Round round, RivalType type, RivalState state = RivalState.Aiming)
+        {
+            var rival = new Rival(type, 0, new SeededRandom(1), _ => { }) { State = state };
+            // Its events go nowhere, so tests that need them use rivals the director made or read the round's own.
+            round.Director.Rivals[0] = rival;
+            return rival;
+        }
+
+        private static void Fire(Round round, ShotTarget target)
+        {
+            round.Player.Step(Config.Player.FireInterval);
+            round.Shoot(() => target);
+        }
+
+        [Test]
+        public void SeedGivesTheSameSequenceAsTheWebVersion()
+        {
+            var random = new SeededRandom(1);
+            Assert.That(random.Next(), Is.EqualTo(0.6270739405881613).Within(1e-15));
+            Assert.That(random.Next(), Is.EqualTo(0.002735721180215478).Within(1e-15));
+            Assert.That(random.Next(), Is.EqualTo(0.5274470399599522).Within(1e-15));
+        }
+
+        [Test]
+        public void MultiplierRisesAQuarterPerHitUpToThree()
+        {
+            var s = new Scoring();
+            Assert.That(s.Multiplier, Is.EqualTo(1));
+            s.ExtendCombo();
+            Assert.That(s.Multiplier, Is.EqualTo(1.25));
+            for (var i = 0; i < 20; i++) s.ExtendCombo();
+            Assert.That(s.Multiplier, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void PaysBodyHeadAndRisk()
+        {
+            var s = new Scoring();
+            Assert.That(s.RivalHit(HitZone.Body, false), Is.EqualTo(100));
+            Assert.That(s.RivalHit(HitZone.Head, false), Is.EqualTo(200));
+            Assert.That(s.RivalHit(HitZone.Body, true), Is.EqualTo(150));
+        }
+
+        [Test]
+        public void PeekAndDuckTimingAndShootsOnlyWhenFullyUp()
+        {
+            var p = NewRound(1).Player;
+            p.SetPeek(true);
+            p.Step(0.17);
+            Assert.That(p.IsUp, Is.False);
+            Assert.That(p.TryFire(), Is.False);
+            p.Step(0.011);
+            Assert.That(p.IsUp, Is.True);
+            Assert.That(p.TryFire(), Is.True);
+            p.SetPeek(false);
+            p.Step(0.11);
+            Assert.That(p.IsDucked, Is.False);
+            p.Step(0.011);
+            Assert.That(p.IsDucked, Is.True);
+        }
+
+        [Test]
+        public void ReloadsInCoverWhenEmptyAndStandingUpCancelsIt()
+        {
+            var p = NewRound(1).Player;
+            p.Ammo = 0;
+            p.Step(0.5);
+            Assert.That(p.Reloading, Is.True);
+            p.SetPeek(true);
+            p.Step(0.1);
+            Assert.That(p.Reloading, Is.False);
+            Assert.That(p.Ammo, Is.Zero);
+            p.SetPeek(false);
+            p.Step(0.2);
+            p.Step(0.01);
+            p.Step(1.0);
+            Assert.That(p.Ammo, Is.EqualTo(8));
+        }
+
+        [Test]
+        public void WillNotReloadWhileUp()
+        {
+            var p = NewRound(1).Player;
+            p.SetPeek(true);
+            p.Step(0.2);
+            p.Ammo = 3;
+            p.RequestReload();
+            Assert.That(p.Reloading, Is.False);
+        }
+
+        [Test]
+        public void RiskBonusOnlyWhileAimingThenRookieIsDown()
+        {
+            var round = NewRound(2);
+            StandUp(round);
+            var rival = Place(round, RivalType.Rookie);
+            Fire(round, ShotTarget.Rival(0, HitZone.Body));
+            Assert.That(round.Scoring.Score, Is.EqualTo(150));
+            Assert.That(rival.State, Is.EqualTo(RivalState.Down));
+            Fire(round, ShotTarget.Rival(0, HitZone.Body));
+            Assert.That(round.Scoring.Score, Is.EqualTo(150));
+            Assert.That(round.Scoring.Streak, Is.Zero);
+        }
+
+        [Test]
+        public void ShieldBlocksAndTakesTwoHeadHits()
+        {
+            var round = NewRound(2);
+            StandUp(round);
+            var rival = Place(round, RivalType.Shield, RivalState.Firing);
+            Fire(round, ShotTarget.Rival(0, HitZone.Shield));
+            Assert.That(round.Scoring.Score, Is.Zero);
+            Fire(round, ShotTarget.Rival(0, HitZone.Head));
+            Assert.That(rival.State, Is.EqualTo(RivalState.Firing));
+            Fire(round, ShotTarget.Rival(0, HitZone.Head));
+            Assert.That(rival.State, Is.EqualTo(RivalState.Down));
+            Assert.That(round.Scoring.Score, Is.EqualTo(200 + 250));
+        }
+
+        [Test]
+        public void MissResetsTheCombo()
+        {
+            var round = NewRound(2);
+            StandUp(round);
+            round.Scoring.ExtendCombo();
+            Fire(round, ShotTarget.None);
+            Assert.That(round.Scoring.Multiplier, Is.EqualTo(1));
+        }
+
+        [TestCase(RivalType.Rookie, 1.4)]
+        [TestCase(RivalType.Sharpshooter, 0.8)]
+        public void AimsForItsOwnTime(RivalType type, double aim)
+        {
+            var events = new List<GameEvent>();
+            var rival = new Rival(type, 0, new SeededRandom(3), events.Add);
+            var context = new RivalContext { MayAim = true, Hide = new Range(1, 1) };
+            double t = 0, started = 0;
+            while (events.All(e => e.Type != EventType.RivalFire))
+            {
+                rival.Step(Dt, context);
+                t += Dt;
+                if (started == 0 && events.Any(e => e.Type == EventType.RivalAim)) started = t;
+                Assert.That(t, Is.LessThan(10));
+            }
+            Assert.That(t - started, Is.EqualTo(aim).Within(0.05));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShotHitsTheWallWhenDuckedAndThePlayerWhenUp(bool up)
+        {
+            var round = NewRound(4);
+            if (up) { StandUp(round); round.Player.SincePeek = 1; }
+            var fired = new List<GameEvent>();
+            round.Director.Rivals[0] = new Rival(RivalType.Sharpshooter, 0, new SeededRandom(1), fired.Add) { State = RivalState.Aiming, Time = 0.79 };
+            Run(round, 0.05);
+            Assert.That(fired.Single(e => e.Type == EventType.RivalFire).AtPlayer, Is.EqualTo(up));
+            Assert.That(round.Player.Health, Is.EqualTo(up ? 4 : 5));
+        }
+
+        [Test]
+        public void NeverHurtsThePlayerWithinTheGracePeriod()
+        {
+            var hits = 0;
+            for (uint seed = 0; seed < 40; seed++)
+            {
+                var random = new SeededRandom(seed);
+                var round = new Round(random);
+                double flip = 0, peekedAt = -1;
+                for (double t = 0; t < 90 && !round.Over; t += Dt)
+                {
+                    if (t >= flip)
+                    {
+                        var on = !round.Player.WantsPeek;
+                        round.Player.SetPeek(on);
+                        if (on) peekedAt = round.Time;
+                        flip = t + 0.1 + random.Next() * 0.9;
+                    }
+                    round.Step(Dt);
+                    foreach (var e in round.Drain())
+                    {
+                        if (e.Type != EventType.PlayerHit) continue;
+                        hits++;
+                        Assert.That(round.Time - peekedAt, Is.GreaterThanOrEqualTo(0.35 - 1e-9));
+                    }
+                }
+            }
+            Assert.That(hits, Is.GreaterThan(50));
+        }
+
+        [Test]
+        public void KeepsToTheRampAndNeverLetsMoreThanTwoAim()
+        {
+            for (uint seed = 0; seed < 25; seed++)
+            {
+                var round = NewRound(seed);
+                var random = new SeededRandom(seed + 999);
+                var seen = new[] { new HashSet<RivalType>(), new HashSet<RivalType>(), new HashSet<RivalType>() };
+                while (!round.Over)
+                {
+                    round.Step(Dt);
+                    foreach (var e in round.Drain()) if (e.Type == EventType.RivalSpawn) seen[SpawnDirector.PhaseIndex(round.Time)].Add(e.Rival);
+                    var main = 0;
+                    for (var i = 0; i < 3; i++) if (round.Director.Rivals[i] != null && round.Director.Rivals[i].State != RivalState.Down) main++;
+                    if (main > (round.Time < 30 ? 2 : 3)) Assert.Fail($"{main} rivals at {round.Time}");
+                    if (round.Director.Aiming > 2) Assert.Fail($"{round.Director.Aiming} aiming at {round.Time}");
+                    var target = Array.Find(round.Director.Rivals, r => r != null && r.Exposed);
+                    if (target != null && random.Next() < 0.01) target.Damage(9);
+                }
+                Assert.That(seen[0], Is.EquivalentTo(new[] { RivalType.Rookie }));
+                Assert.That(seen[1], Has.No.Member(RivalType.Shield));
+            }
+        }
+
+        [Test]
+        public void ReplacesADownedRivalOneToTwoSecondsLater()
+        {
+            for (uint seed = 0; seed < 30; seed++)
+            {
+                var round = NewRound(seed);
+                Run(round, 0.1);
+                Array.Find(round.Director.Rivals, r => r != null).Damage(9);
+                double t = 0;
+                while (round.Drain().All(e => e.Type != EventType.RivalSpawn))
+                {
+                    round.Step(Dt);
+                    t += Dt;
+                    Assert.That(t, Is.LessThan(3));
+                }
+                Assert.That(t, Is.InRange(0.95, 2.05));
+            }
+        }
+
+        [Test]
+        public void BoatsRunToSchedule()
+        {
+            var round = NewRound(5);
+            var spawns = new List<(BoatType Type, double At)>();
+            while (!round.Over)
+            {
+                round.Step(Dt);
+                foreach (var e in round.Drain()) if (e.Type == EventType.BoatSpawn) spawns.Add((e.Boat, round.Time));
+            }
+            double[] Of(BoatType type) => spawns.Where(s => s.Type == type).Select(s => s.At).ToArray();
+            var gold = Of(BoatType.Gold);
+            Assert.That(gold.Length, Is.GreaterThanOrEqualTo(3));
+            for (var i = 1; i < gold.Length; i++) Assert.That(Math.Abs(gold[i] - gold[i - 1] - 25), Is.LessThanOrEqualTo(4.1));
+            Assert.That(Of(BoatType.Barge), Has.Length.EqualTo(2));
+            Assert.That(Of(BoatType.Ferry), Has.Length.EqualTo(1));
+            Assert.That(Of(BoatType.Ferry)[0], Is.EqualTo(60).Within(0.05));
+        }
+
+        [Test]
+        public void GoldBoatPaysOnce()
+        {
+            var round = NewRound(5);
+            StandUp(round);
+            var boat = round.Boats.Launch(BoatType.Gold);
+            Fire(round, ShotTarget.Boat(boat.Id));
+            Fire(round, ShotTarget.Boat(boat.Id));
+            Assert.That(round.Scoring.Score, Is.EqualTo(500));
+        }
+
+        [Test]
+        public void BarrelSplatsExposedRivalsAndLeavesHiddenOnes()
+        {
+            var round = NewRound(5);
+            StandUp(round);
+            var exposed = Place(round, RivalType.Shield);
+            var hidden = new Rival(RivalType.Rookie, 1, new SeededRandom(1), _ => { });
+            round.Director.Rivals[1] = hidden;
+            Fire(round, ShotTarget.Boat(round.Boats.Launch(BoatType.Barge).Id));
+            Assert.That(exposed.State, Is.EqualTo(RivalState.Down));
+            Assert.That(hidden.State, Is.EqualTo(RivalState.Hidden));
+            Assert.That(round.Scoring.Score, Is.EqualTo(100));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FerryDropsASharpshooterUnlessItsFlagIsHit(bool hit)
+        {
+            var round = NewRound(6);
+            var boat = round.Boats.Launch(BoatType.Ferry);
+            if (hit) { StandUp(round); Fire(round, ShotTarget.Boat(boat.Id)); round.Player.SetPeek(false); }
+            var events = Run(round, 12);
+            Assert.That(events.Any(e => e.Type == EventType.FerryDrop), Is.EqualTo(!hit));
+            Assert.That(events.Any(e => e.Type == EventType.RivalSpawn && e.Spot == SpawnDirector.FerrySpot), Is.EqualTo(!hit));
+        }
+
+        [Test]
+        public void LastsNinetySecondsAndPaysForHealthLeft()
+        {
+            var round = NewRound(7);
+            round.Player.Health = 3;
+            while (!round.Over) round.Step(Dt);
+            Assert.That(round.Time, Is.EqualTo(90).Within(0.05));
+            Assert.That(round.Survived, Is.True);
+            Assert.That(round.Scoring.HealthBonus, Is.EqualTo(300));
+            Assert.That(round.Scoring.Score, Is.EqualTo(300));
+        }
+
+        [Test]
+        public void EndsAtZeroHealthWithNoBonus()
+        {
+            var round = NewRound(7);
+            round.Player.Health = 1;
+            StandUp(round);
+            round.Player.SincePeek = 1;
+            Place(round, RivalType.Rookie).Time = 1.39;
+            var events = Run(round, 0.05);
+            Assert.That(events.Any(e => e.Type == EventType.End && !e.Survived), Is.True);
+            Assert.That(round.Survived, Is.False);
+            Assert.That(round.Scoring.HealthBonus, Is.Zero);
+        }
+
+        [Test]
+        public void DemoPlayerFinishesFullRounds()
+        {
+            for (uint seed = 0; seed < 12; seed++)
+            {
+                var round = NewRound(seed);
+                var bot = new Bot();
+                while (!round.Over)
+                {
+                    if (bot.Step(round, Dt, true)) round.Shoot(() => bot.Target);
+                    round.Step(Dt);
+                    if (round.Player.Ammo < 0 || round.Player.Health < 0) Assert.Fail("Ammo or health went below zero");
+                }
+                Assert.That(round.Scoring.Score, Is.GreaterThan(1000));
+                Assert.That(round.Scoring.Accuracy, Is.LessThanOrEqualTo(1));
+            }
+        }
+    }
+}

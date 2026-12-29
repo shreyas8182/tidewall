@@ -1,0 +1,7 @@
+{
+    "name": "Tidewall.Rules",
+    "rootNamespace": "Tidewall.Rules",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}
