@@ -1,0 +1,156 @@
+using UnityEngine;
+
+namespace Tidewall.Game
+{
+    public struct Pose
+    {
+        /// <summary>0 crouched behind cover, 1 standing to shoot.</summary>
+        public float Rise;
+        /// <summary>World point the marker points at.</summary>
+        public Vector3 Aim;
+        /// <summary>0 marker held low, 1 shouldered.</summary>
+        public float Ready;
+        /// <summary>Kick from firing and flinch from a hit. Both start at 1 and fade.</summary>
+        public float Recoil, Hit;
+        public float Down, Reload, Time;
+    }
+
+    /// <summary>Poses a whole body from a few numbers. Feet stay planted; arms always reach the marker.</summary>
+    public sealed class Character : MonoBehaviour
+    {
+        public const int Hips = 0, Spine = 1, Chest = 2, Neck = 3, Head = 4, ArmR = 5, ForeR = 6, HandR = 7, ArmL = 8, ForeL = 9, HandL = 10,
+            LegR = 11, ShinR = 12, FootR = 13, LegL = 14, ShinL = 15, FootL = 16;
+        public static readonly int[] Parent = { -1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15 };
+
+        private const float Upper = 0.285f, Fore = 0.255f, Thigh = 0.43f, Shin = 0.42f;
+        private static readonly Vector3 ForeGrip = new Vector3(0, 0.012f, 0.235f);
+
+        public Transform[] bones;
+        public Transform marker, muzzle, shield;
+        public Renderer lens;
+
+        private readonly Quaternion[] unbind = new Quaternion[17];
+        private Material lensMaterial;
+        private Color lensColor;
+        private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
+
+        public Vector3 HeadCenter => bones[Head].TransformPoint(0, 0.09f, 0.02f);
+        public Vector3 ChestCenter => bones[Chest].TransformPoint(0, 0.05f, 0);
+        public Vector3 Muzzle => muzzle.position;
+
+        private void Awake() => Setup();
+
+        /// <summary>Records the rest pose. The editor also calls this for preview pictures.</summary>
+        public void Setup()
+        {
+            for (var s = 1; s >= -1; s -= 2)
+            {
+                var arm = ArmDirection(s);
+                unbind[s > 0 ? ArmR : ArmL] = unbind[s > 0 ? ForeR : ForeL] = Quaternion.Inverse(Frame(arm, Vector3.back));
+                unbind[s > 0 ? LegR : LegL] = unbind[s > 0 ? ShinR : ShinL] = Quaternion.Inverse(Frame(Vector3.down, Vector3.forward));
+                unbind[s > 0 ? HandR : HandL] = Quaternion.Inverse(Frame(arm, Vector3.forward));
+            }
+            if (lens == null || !Application.isPlaying) return;
+            lensMaterial = lens.material;
+            lensColor = lensMaterial.GetColor(Emission) / 0.06f;
+        }
+
+        public void SetLensGlow(float amount)
+        {
+            if (lensMaterial != null) lensMaterial.SetColor(Emission, lensColor * (0.06f + amount));
+        }
+
+        public void Apply(Pose p)
+        {
+            float rise = Smooth(p.Rise), down = Smooth(p.Down), t = p.Time, breathe = Mathf.Sin(t * 1.9f) * 0.006f;
+            var local = transform.InverseTransformPoint(p.Aim);
+            var yaw = Mathf.Clamp(Mathf.Atan2(-local.x, local.z), -0.7f, 0.7f) * (1 - down);
+            var lunge = Mathf.Sin(Mathf.Min(1, p.Rise) * Mathf.PI) * 0.03f;
+
+            bones[Hips].localPosition = new Vector3(0.02f * Mathf.Sin(t * 0.9f) * rise, Mathf.Lerp(0.33f, 0.885f, rise) - down * 0.42f + breathe,
+                -(Mathf.Lerp(0.1f, 0.04f, rise) + p.Hit * 0.07f + down * 0.16f));
+            bones[Hips].localRotation = Turn(Mathf.Lerp(-0.35f, -0.08f, rise) - lunge, yaw * 0.45f + 0.32f * rise, 0);
+            var lean = Mathf.Lerp(-0.52f, -0.1f, rise) + p.Hit * 0.28f + down * 0.35f;
+            bones[Spine].localRotation = Turn(lean * 0.5f, yaw * 0.2f - 0.1f * rise, p.Hit * 0.1f);
+            bones[Chest].localRotation = Turn(lean * 0.5f + breathe * 0.8f, yaw * 0.35f - 0.12f * rise, p.Hit * 0.12f);
+            bones[Neck].localRotation = Turn(-lean * 0.5f, 0, 0);
+
+            var root = transform.rotation;
+            Vector3 Dir(float x, float y, float z) => root * new Vector3(x, y, z);
+            var up = Dir(0, 1, 0);
+
+            // The head looks at the aim point, tipped onto the marker while it is shouldered.
+            bones[Head].rotation = Quaternion.LookRotation(p.Aim - bones[Head].position, up)
+                * TurnXyz(p.Hit * 0.45f + down * 0.3f - p.Reload * 0.35f, p.Hit * 0.3f, -0.13f * p.Ready * rise + p.Hit * 0.25f);
+
+            // The marker is shouldered along the aim line, or held low across the chest.
+            var chest = bones[Chest].rotation;
+            var shoulder = bones[ArmR].position;
+            var ready = Smooth(p.Ready) * (1 - down);
+            var aim = (p.Aim - shoulder).normalized;
+            var right = Vector3.Cross(up, aim).normalized;
+            var hasShield = shield != null;
+            var high = shoulder + aim * (0.27f - p.Recoil * 0.045f) + up * (0.035f + p.Recoil * 0.008f - (hasShield ? 0.09f : 0)) + right * (hasShield ? 0.1f : -0.075f);
+            var low = ChestCenter + chest * new Vector3(0.1f, -0.16f, 0.3f);
+            var highTurn = Quaternion.LookRotation(aim, up) * Turn(p.Recoil * 0.07f, 0, 0);
+            var lowTurn = chest * Turn(0.75f + p.Reload * 0.25f, 0.55f, 0.35f * p.Reload);
+            var held = Quaternion.Slerp(lowTurn, highTurn, ready);
+            marker.SetPositionAndRotation(Vector3.Lerp(low, high, ready), held);
+
+            Vector3 Held(float x, float y, float z) => held * new Vector3(x, y, z);
+            Hold(1, marker.TransformPoint(0, -0.012f, -0.006f), Held(0.12f, 0.2f, 1), Held(0, 1, -0.2f), Dir(0.75f, -0.6f, -0.35f));
+            if (hasShield)
+            {
+                var at = ChestCenter + root * new Vector3(-0.1f, Mathf.Lerp(-0.05f, -0.02f, rise), 0.4f - p.Recoil * 0.02f - p.Hit * 0.1f);
+                at.y = Mathf.Min(at.y, HeadCenter.y - 0.6f) - down * 0.3f;
+                shield.SetPositionAndRotation(at, root * TurnXyz(-0.06f + down * 0.7f, yaw, down * 0.4f));
+                Hold(-1, shield.TransformPoint(-0.02f, -0.04f, -0.07f), Dir(0.7f, 0.1f, 0.6f), up, Dir(-0.7f, -0.6f, -0.3f));
+            }
+            else
+            {
+                var loading = Mathf.Sin(Mathf.Min(1, p.Reload) * Mathf.PI);
+                var grip = marker.TransformPoint(Vector3.Lerp(ForeGrip, new Vector3(-0.02f, 0.26f, 0.1f), loading));
+                Hold(-1, grip, Held(0.35f, 0.35f, 0.85f), Held(0, 1, -0.05f), Dir(-0.7f, -0.75f, -0.2f));
+            }
+
+            for (var s = 1; s >= -1; s -= 2)
+            {
+                var foot = transform.TransformPoint(Mathf.Lerp(0.17f, 0.13f, rise) * s, 0.085f, s > 0 ? -Mathf.Lerp(0.22f, 0.2f, rise) : 0.12f);
+                Reach(s > 0 ? LegR : LegL, s > 0 ? ShinR : ShinL, Thigh, Shin, foot, Dir(0.35f * s, 0, 1));
+                bones[s > 0 ? FootR : FootL].rotation = root * Turn(0, s > 0 ? -0.45f : 0.1f, 0);
+            }
+        }
+
+        private void Hold(int side, Vector3 grip, Vector3 along, Vector3 axis, Vector3 pole)
+        {
+            var hand = side > 0 ? HandR : HandL;
+            var turn = Frame(along, axis) * unbind[hand];
+            var palm = new Vector3(-0.866f * side, -0.5f, 0);
+            Reach(side > 0 ? ArmR : ArmL, side > 0 ? ForeR : ForeL, Upper, Fore, grip - turn * (ArmDirection(side) * 0.082f + palm * 0.03f), pole);
+            bones[hand].rotation = turn;
+        }
+
+        /// <summary>Bends a two-bone limb so its end reaches the target, with the joint pushed towards the pole.</summary>
+        private void Reach(int a, int b, float la, float lb, Vector3 target, Vector3 pole)
+        {
+            var from = bones[a].position;
+            var to = target - from;
+            var d = Mathf.Clamp(to.magnitude, 0.08f, la + lb - 0.002f);
+            to.Normalize();
+            var side = Vector3.ProjectOnPlane(pole, to).normalized;
+            var cos = Mathf.Clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1);
+            var mid = from + to * (la * cos) + side * (la * Mathf.Sqrt(1 - cos * cos));
+            bones[a].rotation = Frame(mid - from, side) * unbind[a];
+            bones[b].rotation = Frame(from + to * d - mid, side) * unbind[b];
+        }
+
+        private static Vector3 ArmDirection(int side) => new Vector3(0.5f * side, -0.866f, 0);
+        private static Quaternion Frame(Vector3 direction, Vector3 pole) => Quaternion.LookRotation(direction, pole);
+        private static float Smooth(float x) { x = Mathf.Clamp01(x); return x * x * (3 - 2 * x); }
+
+        /// <summary>Radians: positive x leans back, positive y turns left, positive z tips left.</summary>
+        public static Quaternion Turn(float x, float y, float z) => Quaternion.Euler(-x * Mathf.Rad2Deg, -y * Mathf.Rad2Deg, z * Mathf.Rad2Deg);
+        public static Quaternion TurnXyz(float x, float y, float z) =>
+            Quaternion.AngleAxis(-x * Mathf.Rad2Deg, Vector3.right) * Quaternion.AngleAxis(-y * Mathf.Rad2Deg, Vector3.up) * Quaternion.AngleAxis(z * Mathf.Rad2Deg, Vector3.forward);
+    }
+}

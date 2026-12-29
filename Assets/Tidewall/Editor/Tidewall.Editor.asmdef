@@ -1,0 +1,6 @@
+{
+    "name": "Tidewall.Editor",
+    "rootNamespace": "Tidewall.Editor",
+    "references": ["Tidewall.Rules", "Tidewall.Game", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+    "includePlatforms": ["Editor"]
+}

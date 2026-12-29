@@ -1,0 +1,392 @@
+using System;
+using System.Collections.Generic;
+using Tidewall.Rules;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Tidewall.Game
+{
+    public enum Tone { Info, Bad, Gold }
+
+    /// <summary>Everything drawn over the world: the round display and the menu screens.</summary>
+    public sealed class Hud
+    {
+        private sealed class Pop { public Label Label; public Vector2 At; public float Age; }
+        private sealed class Blot { public Vector2 At; public float Size, Age; public Color Color; public float[] Seeds; }
+
+        private readonly VisualElement root, round, screen, cross, visor, comboFill, combo, ammoBox;
+        private readonly VisualElement[] pips = new VisualElement[Config.Player.Health], shots = new VisualElement[Config.Player.Ammo];
+        private readonly Label score, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count;
+        private readonly VisualElement alert;
+        private readonly List<Pop> pops = new List<Pop>();
+        private readonly List<Blot> blots = new List<Blot>();
+        private float shownScore, alertLeft, calloutAge = 9, markerAge = 9, countAge = 9, gap, ring;
+        private bool markerHead, markerDown, low;
+
+        /// <summary>Shown on touch screens. Hold to peek.</summary>
+        public readonly VisualElement PeekButton;
+        public bool TouchPeek { get; private set; }
+
+        public Hud(VisualElement root)
+        {
+            this.root = root;
+            root.AddToClassList("root-font");
+            root.pickingMode = PickingMode.Ignore;
+            visor = Add(root, "fill");
+            visor.generateVisualContent += DrawVisor;
+            round = Add(root, "fill");
+
+            var left = Add(round, "top-left");
+            var row = Add(left, "row");
+            for (var i = 0; i < pips.Length; i++) pips[i] = Add(row, "pip");
+            score = Text(left, "0", "score");
+            combo = Add(left, "row", "combo");
+            multiplier = Text(combo, "x1", "multiplier");
+            comboFill = Add(Add(combo, "combo-bar"), "combo-fill");
+
+            var middle = Add(round, "top-middle");
+            timer = Text(middle, "1:30", "timer");
+            alert = Add(middle, "alert");
+            alertTitle = Text(alert, "", "alert-title");
+            alertDetail = Text(alert, "", "alert-detail");
+
+            ammoBox = Add(round, "bottom-right");
+            ammoText = Text(ammoBox, "", "ammo-text");
+            row = Add(ammoBox, "row", "right");
+            for (var i = 0; i < shots.Length; i++) shots[i] = Add(row, "shot");
+
+            callout = Text(Add(round, "callout-row"), "", "callout");
+            cross = Add(round, "cross");
+            cross.generateVisualContent += DrawCross;
+            count = Text(Add(round, "fill", "center"), "", "count");
+            PeekButton = Text(round, "PEEK", "peek");
+            PeekButton.style.display = DisplayStyle.None;
+            PeekButton.pickingMode = PickingMode.Position;
+            PeekButton.RegisterCallback<PointerDownEvent>(e => { TouchPeek = true; PeekButton.CapturePointer(e.pointerId); });
+            PeekButton.RegisterCallback<PointerUpEvent>(e => { TouchPeek = false; PeekButton.ReleasePointer(e.pointerId); });
+            PeekButton.RegisterCallback<PointerCaptureOutEvent>(e => TouchPeek = false);
+            screen = Add(root, "fill");
+            ShowRound(false);
+        }
+
+        private static VisualElement Add(VisualElement parent, params string[] classes)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            foreach (var c in classes) e.AddToClassList(c);
+            parent.Add(e);
+            return e;
+        }
+
+        private static Label Text(VisualElement parent, string text, params string[] classes)
+        {
+            var e = new Label(text) { pickingMode = PickingMode.Ignore };
+            foreach (var c in classes) e.AddToClassList(c);
+            parent.Add(e);
+            return e;
+        }
+
+        private static Button Press(VisualElement parent, string text, bool primary, Action action)
+        {
+            var b = new Button(action) { text = text };
+            b.AddToClassList(primary ? "primary" : "soft");
+            parent.Add(b);
+            return b;
+        }
+
+        private static string Points(double n) => Math.Round(n).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+        public void ShowRound(bool on) => round.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+
+        public void ResetRound()
+        {
+            shownScore = 0; alertLeft = 0; calloutAge = markerAge = countAge = 9;
+            foreach (var p in pops) p.Label.RemoveFromHierarchy();
+            pops.Clear();
+            blots.Clear();
+            visor.MarkDirtyRepaint();
+        }
+
+        public void Callout(string text, Tone tone)
+        {
+            callout.text = text;
+            callout.style.color = tone == Tone.Bad ? World.Hex(0xffab98) : tone == Tone.Gold ? World.Hex(0xffd257) : Color.white;
+            calloutAge = 0;
+        }
+
+        public void Alert(string title, string detail, Color color)
+        {
+            alertTitle.text = title;
+            alertTitle.style.color = color;
+            alertDetail.text = detail;
+            alertLeft = 4;
+        }
+
+        public void Count(string text) { count.text = text; countAge = 0; }
+        public void HitMarker(bool down, bool head) { markerDown = down; markerHead = head; markerAge = 0; }
+
+        public void Popup(Vector3 at, int points, string tag)
+        {
+            if (at.z < 0) return;
+            var label = Text(round, "+" + Points(points) + (tag.Trim().Length > 0 ? $" <size=60%><color=#ffc94d>{tag.Trim()}</color></size>" : ""), "pop");
+            pops.Add(new Pop { Label = label, At = at });
+        }
+
+        /// <summary>Paint on your goggles. It stays near the edges so aim is never blocked.</summary>
+        public void VisorSplat(Color color, int amount)
+        {
+            for (var i = 0; i < amount; i++)
+            {
+                float a = UnityEngine.Random.value * Mathf.PI * 2, k = UnityEngine.Random.Range(0.8f, 1.05f) * 0.5f;
+                var b = new Blot { At = new Vector2(0.5f + Mathf.Cos(a) * k, 0.5f + Mathf.Sin(a) * k), Size = UnityEngine.Random.Range(0.05f, 0.135f), Color = color, Seeds = new float[14] };
+                for (var j = 0; j < b.Seeds.Length; j++) b.Seeds[j] = UnityEngine.Random.value;
+                blots.Add(b);
+            }
+        }
+
+        private Vector2 OnPanel(Vector2 at) => new Vector2((at.x + 1) / 2 * root.resolvedStyle.width, (1 - at.y) / 2 * root.resolvedStyle.height);
+
+        public void Tick(Round r, Vector2 aim, float dt)
+        {
+            var p = r.Player;
+            var s = r.Scoring;
+            for (var i = 0; i < pips.Length; i++) pips[i].EnableInClassList("off", i >= p.Health);
+            for (var i = 0; i < shots.Length; i++) shots[i].EnableInClassList("off", i >= p.Ammo);
+            ammoText.text = p.Reloading ? "Reloading" : p.Ammo == 0 ? "Duck to reload" : p.Ammo <= 2 ? "Low ammo" : "";
+            ammoText.EnableInClassList("empty", p.Ammo == 0 && !p.Reloading);
+            shownScore = Mathf.Abs(s.Score - shownScore) < 2 ? s.Score : Mathf.Lerp(shownScore, s.Score, World.Damp(14, dt));
+            score.text = Points(shownScore);
+            combo.EnableInClassList("on", s.Multiplier > 1);
+            multiplier.text = "x" + s.Multiplier.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            comboFill.style.width = Length.Percent((float)((s.Multiplier - 1) / (Config.Score.ComboMax - 1) * 100));
+            var left = (int)Math.Ceiling(r.TimeLeft - 1e-6);
+            timer.text = $"{left / 60}:{left % 60:00}";
+            var late = r.TimeLeft <= Config.Timing.FinalPhase && !r.Over;
+            timer.EnableInClassList("late", late);
+            timer.style.scale = Vector2.one * (late ? 1 + 0.08f * Mathf.Exp(-5 * (1 - Mathf.Repeat((float)r.TimeLeft, 1))) : 1);
+
+            alertLeft -= dt;
+            alert.style.opacity = Mathf.Clamp01(alertLeft * 4);
+            calloutAge += dt;
+            callout.style.opacity = Mathf.Clamp01(calloutAge * 12) * Mathf.Clamp01((1.5f - calloutAge) * 3);
+            callout.style.scale = Vector2.one * (1 + 0.25f * Mathf.Exp(-calloutAge * 14));
+            countAge += dt;
+            count.style.opacity = Mathf.Clamp01((0.95f - countAge) * 4);
+            count.style.scale = Vector2.one * (0.85f + 0.5f * Mathf.Exp(-countAge * 7));
+
+            var at = OnPanel(aim);
+            cross.style.translate = new Translate(at.x, at.y);
+            gap = (1 - (float)p.Peek) * 9;
+            low = !p.IsUp;
+            ring = p.Reloading ? 1 - (float)(p.ReloadLeft / Config.Player.ReloadTime) : 0;
+            markerAge += dt;
+            cross.MarkDirtyRepaint();
+
+            for (var i = pops.Count - 1; i >= 0; i--)
+            {
+                var pop = pops[i];
+                pop.Age += dt;
+                if (pop.Age > 0.95f) { pop.Label.RemoveFromHierarchy(); pops.RemoveAt(i); continue; }
+                var on = OnPanel(pop.At);
+                pop.Label.style.translate = new Translate(on.x, on.y - 46 * (1 - Mathf.Exp(-pop.Age * 5)));
+                pop.Label.style.opacity = Mathf.Clamp01((0.95f - pop.Age) * 4);
+                pop.Label.style.scale = Vector2.one * (1 + 0.35f * Mathf.Exp(-pop.Age * 16));
+            }
+            if (blots.Count == 0) return;
+            for (var i = blots.Count - 1; i >= 0; i--) if ((blots[i].Age += dt) > 2.6f) blots.RemoveAt(i);
+            visor.MarkDirtyRepaint();
+        }
+
+        private void DrawCross(MeshGenerationContext context)
+        {
+            var g = context.painter2D;
+            void Line(float angle, float from, float to, float width, Color color)
+            {
+                var d = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                g.strokeColor = color;
+                g.lineWidth = width;
+                g.BeginPath();
+                g.MoveTo(d * from);
+                g.LineTo(d * to);
+                g.Stroke();
+            }
+            void Dot(float radius, Color color)
+            {
+                g.fillColor = color;
+                g.BeginPath();
+                g.Arc(Vector2.zero, radius, 0, 360);
+                g.Fill();
+            }
+            var dark = new Color(0.02f, 0.06f, 0.09f, 0.7f);
+            Dot(4, dark);
+            Dot(2.5f, Color.white);
+            for (var i = 0; i < 4; i++)
+            {
+                var fade = low ? 0.35f : 1;
+                Line(i * Mathf.PI / 2, 6.5f + gap, 19.5f + gap, 4.5f, new Color(dark.r, dark.g, dark.b, dark.a * fade));
+                Line(i * Mathf.PI / 2, 7.5f + gap, 18.5f + gap, 2.5f, new Color(1, 1, 1, fade));
+            }
+            if (ring > 0)
+            {
+                g.strokeColor = World.Player;
+                g.lineWidth = 4;
+                g.BeginPath();
+                g.Arc(Vector2.zero, 27, -90, -90 + 360 * ring);
+                g.Stroke();
+            }
+            if (markerAge > 0.26f) return;
+            var u = markerAge / 0.26f;
+            var tint = markerHead ? World.Hex(0xffc94d) : Color.white;
+            tint.a = 1 - u * u;
+            for (var i = 0; i < 4; i++) Line((i + 0.5f) * Mathf.PI / 2, 10 + u * 6, (markerDown ? 28 : 23) + u * 6, 3.5f, tint);
+        }
+
+        private void DrawVisor(MeshGenerationContext context)
+        {
+            var g = context.painter2D;
+            var size = visor.contentRect.size;
+            g.lineCap = LineCap.Round;
+            foreach (var b in blots)
+            {
+                var r = b.Size * size.y * Mathf.Min(1, 0.6f + b.Age * 6);
+                var c = b.At * size;
+                var color = b.Color;
+                color.a = 0.9f * Mathf.Min(1, (2.6f - b.Age) * 1.1f);
+                g.fillColor = g.strokeColor = color;
+                g.BeginPath();
+                g.Arc(c, r * 0.72f, 0, 360);
+                g.Fill();
+                for (var i = 0; i < b.Seeds.Length; i++)
+                {
+                    float s = b.Seeds[i], a = i * Mathf.PI * 2 / b.Seeds.Length + s;
+                    g.lineWidth = r * (0.1f + s * 0.24f);
+                    g.BeginPath();
+                    g.MoveTo(c);
+                    g.LineTo(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (r * (0.7f + s * 0.8f)));
+                    g.Stroke();
+                    if (i % 4 != 0) continue;
+                    var from = c + new Vector2((s - 0.5f) * r, r * 0.4f);
+                    g.lineWidth = r * 0.13f;
+                    g.BeginPath();
+                    g.MoveTo(from);
+                    g.LineTo(from + Vector2.up * (r * 0.2f + Mathf.Max(0, b.Age - 0.15f) * size.y * 0.075f * (0.4f + s)));
+                    g.Stroke();
+                }
+            }
+        }
+
+        // ---- Menu screens ----
+
+        public void CloseScreen() => screen.Clear();
+
+        private VisualElement Open(params string[] classes)
+        {
+            screen.Clear();
+            return Add(screen, classes);
+        }
+
+        private static void Board(VisualElement parent, Leaderboard board, int mine)
+        {
+            var box = Add(parent, "board");
+            Text(box, "Top ten", "heading");
+            for (var i = 0; i < Leaderboard.Size; i++)
+            {
+                var row = Add(box, "board-row");
+                var filled = i < board.Entries.Count;
+                if (!filled) row.AddToClassList("none");
+                if (mine == i + 1) row.AddToClassList("me");
+                Text(row, (i + 1).ToString(), "board-rank");
+                Text(row, filled ? board.Entries[i].initials : "---", "board-name");
+                Text(row, filled ? Points(board.Entries[i].score) : "0", "board-score");
+            }
+        }
+
+        public void Title(Leaderboard board, Action play, Action fullScreen)
+        {
+            var s = Open("fill", "title-screen");
+            var left = Add(s, "title-left");
+            Text(left, "TIDEWALL", "logo");
+            Text(left, "Peek over the wall, splat the rivals, duck before they splat you. You have 90 seconds and five hits.", "pitch");
+            var row = Add(left, "row");
+            Press(row, "Play", true, play);
+            Press(row, "Full screen", false, fullScreen);
+            var keys = Add(left, "row", "keys");
+            foreach (var (key, use) in new[] { ("Space", "peek"), ("Click", "shoot"), ("R", "reload"), ("V", "view"), ("M", "sound") })
+            {
+                Text(keys, key, "key");
+                Text(keys, use, "key-use");
+            }
+            Board(s, board, 0);
+        }
+
+        /// <summary>Returns the bar that shows how long is left before the round starts by itself.</summary>
+        public VisualElement HowTo(Action start)
+        {
+            var card = Add(Open("fill", "center", "dim"), "card");
+            Text(card, "How to play", "heading");
+            var steps = Add(card, "steps");
+            foreach (var (title, text) in new[]
+            {
+                ("Hold Space to peek", "Or hold the right mouse button. Let go to duck. You reload in cover."),
+                ("Click to shoot", "Heads score double. Every hit in a row raises your multiplier."),
+                ("Duck on the glint", "A flash and a chime mean a rival is about to fire. Hit them then for +50."),
+            })
+            {
+                var step = Add(steps, "step");
+                Text(step, title, "step-title");
+                Text(step, text, "body");
+            }
+            var boats = Add(card, "boats");
+            Text(boats, "<color=#ffd257>Gold boat</color>  500 points", "body");
+            Text(boats, "<color=#ff7db6>Paint barge</color>  shoot the barrel to splat every exposed rival", "body");
+            Text(boats, "<color=#ff8d7a>Ferry</color>  hit its flag to stop a Sharpshooter", "body");
+            Press(card, "Start", true, start);
+            return Add(Add(card, "wait"), "wait-fill");
+        }
+
+        public void Pause(Action resume, Action restart, Action quit)
+        {
+            var card = Add(Open("fill", "center", "dim"), "card", "small");
+            Text(card, "Paused", "heading");
+            Press(card, "Resume", true, resume);
+            Press(card, "Restart round", false, restart);
+            Press(card, "Quit to title", false, quit);
+        }
+
+        /// <summary>Save is null when the score did not make the board, or is already saved.</summary>
+        public void Results(Round r, Leaderboard board, int rank, string initials, Action<string> save, Action again, Action title)
+        {
+            var card = Add(Open("fill", "center", "dim"), "card", "results");
+            var left = Add(card, "results-left");
+            var s = r.Scoring;
+            Text(left, rank == 1 ? "New high score" : rank > 1 ? $"You placed number {rank}" : r.Survived ? "You held the wall" : "Splatted out", "heading");
+            Text(left, Points(s.Score), "final");
+            foreach (var (name, value) in new[]
+            {
+                ("Accuracy", $"{Math.Round(s.Accuracy * 100)}% ({s.Hits} of {s.Shots})"), ("Best combo", $"{s.BestStreak} in a row"),
+                ("Headshots", s.Headshots.ToString()), ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it"),
+            })
+            {
+                var row = Add(left, "stat");
+                Text(row, name, "stat-name");
+                Text(row, value, "stat-value");
+            }
+            if (save != null)
+            {
+                Text(left, "You made the board. Enter your initials", "body", "ask");
+                var row = Add(left, "row");
+                var field = new TextField { maxLength = 3, value = initials };
+                field.AddToClassList("initials");
+                field.RegisterValueChangedCallback(e => field.SetValueWithoutNotify(Leaderboard.Clean(e.newValue)));
+                void Submit() { if (field.value.Length > 0) save(field.value); }
+                field.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); Submit(); } }, TrickleDown.TrickleDown);
+                row.Add(field);
+                Press(row, "Save score", true, Submit);
+                field.schedule.Execute(() => field.Focus()).StartingIn(50);
+            }
+            var buttons = Add(left, "row", "buttons");
+            Press(buttons, "Play again", save == null, again);
+            Press(buttons, "Title screen", false, title);
+            Board(card, board, rank);
+        }
+    }
+}

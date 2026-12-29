@@ -1,0 +1,85 @@
+.unity-label { margin: 0; padding: 0; }
+.root-font { -unity-font-definition: url("../Art/Fonts/BarlowCondensed-500.ttf"); color: rgb(244, 241, 234); font-size: 19px; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.center { align-items: center; justify-content: center; }
+.dim { background-color: rgba(5, 16, 22, 0.5); }
+.row { flex-direction: row; align-items: center; }
+.right { justify-content: flex-end; }
+
+.top-left { position: absolute; left: 30px; top: 22px; }
+.pip { width: 34px; height: 10px; margin-right: 5px; border-radius: 2px; background-color: rgb(255, 90, 66); transition: background-color 0.25s, scale 0.25s; }
+.pip.off { background-color: rgba(11, 27, 34, 0.6); scale: 1 0.6; }
+.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key {
+    -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf");
+}
+.score { font-size: 46px; margin-top: 2px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
+.combo { opacity: 0; transition: opacity 0.2s; }
+.combo.on { opacity: 1; }
+.multiplier { font-size: 28px; width: 62px; color: rgb(255, 201, 77); text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
+.combo-bar { width: 122px; height: 6px; border-radius: 3px; background-color: rgba(11, 27, 34, 0.6); overflow: hidden; }
+.combo-fill { height: 6px; background-color: rgb(255, 201, 77); }
+
+.top-middle { position: absolute; left: 0; right: 0; top: 18px; align-items: center; }
+.timer { font-size: 42px; min-width: 128px; padding: 2px 22px 5px 22px; -unity-text-align: middle-center; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); }
+.timer.late { background-color: rgb(181, 48, 31); }
+.alert { flex-direction: row; align-items: center; margin-top: 10px; padding: 5px 16px 7px 16px; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); opacity: 0; }
+.alert-title { font-size: 22px; margin-right: 12px; }
+
+.bottom-right { position: absolute; right: 34px; bottom: 30px; align-items: flex-end; }
+.shot { width: 12px; height: 32px; margin-left: 6px; border-radius: 6px; background-color: rgb(20, 210, 220); transition: background-color 0.12s, scale 0.12s; }
+.shot.off { background-color: rgba(11, 27, 34, 0.55); scale: 1 0.62; }
+.ammo-text { height: 26px; margin-bottom: 6px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
+.ammo-text.empty { color: rgb(255, 156, 134); }
+
+.callout-row { position: absolute; left: 0; right: 0; top: 23%; align-items: center; }
+.callout { font-size: 33px; opacity: 0; text-shadow: 0 2px 7px rgba(5, 16, 22, 0.8); }
+.cross { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; }
+.count { font-size: 190px; opacity: 0; text-shadow: 0 3px 14px rgba(5, 16, 22, 0.6); }
+.pop { position: absolute; left: -100px; top: -20px; width: 200px; font-size: 33px; -unity-text-align: middle-center; white-space: nowrap; text-shadow: 0 1px 6px rgba(5, 16, 22, 0.8); }
+.peek { position: absolute; left: 34px; bottom: 34px; width: 132px; height: 132px; border-radius: 66px; font-size: 26px; -unity-text-align: middle-center; background-color: rgba(13, 127, 138, 0.8); }
+
+.title-screen { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 74px; }
+.title-left { width: 560px; }
+.logo { font-size: 128px; margin-bottom: 4px; letter-spacing: 2px; text-shadow: 0 3px 16px rgba(5, 16, 22, 0.55); }
+.pitch { font-size: 25px; white-space: normal; margin-bottom: 24px; text-shadow: 0 1px 7px rgba(5, 16, 22, 0.85); }
+.keys { margin-top: 26px; }
+.key { padding: 2px 9px 4px 9px; margin-right: 7px; border-radius: 5px; background-color: rgba(8, 26, 33, 0.82); }
+.key-use { margin-right: 18px; text-shadow: 0 1px 6px rgba(5, 16, 22, 0.9); }
+
+.primary, .soft {
+    font-size: 25px; margin: 0 12px 0 0; padding: 9px 26px 12px 26px; border-width: 0; border-radius: 8px;
+    color: rgb(33, 20, 4); background-color: rgb(255, 176, 56); transition: background-color 0.12s;
+}
+.primary:hover, .primary:focus { background-color: rgb(255, 201, 107); }
+.soft { color: rgb(244, 241, 234); background-color: rgba(8, 26, 33, 0.82); }
+.soft:hover, .soft:focus { background-color: rgb(29, 66, 79); }
+
+.board { width: 300px; padding: 18px 22px 20px 22px; border-radius: 10px; background-color: rgba(8, 26, 33, 0.82); }
+.heading { font-size: 31px; margin-bottom: 8px; }
+.board-row { flex-direction: row; padding: 2px 8px 3px 8px; border-radius: 5px; }
+.board-row.none { opacity: 0.4; }
+.board-row.me { background-color: rgb(13, 127, 138); }
+.board-rank { width: 34px; }
+.board-name { flex-grow: 1; }
+
+.card { width: 860px; padding: 26px 34px 30px 34px; border-radius: 12px; background-color: rgba(8, 26, 33, 0.94); }
+.card .primary, .card .soft { align-self: flex-start; }
+.card.small { width: 330px; }
+.card.small .primary, .card.small .soft { align-self: stretch; margin: 6px 0 0 0; }
+.card .board { background-color: rgba(255, 255, 255, 0.06); }
+.steps { flex-direction: row; margin: 4px 0 18px 0; }
+.step { flex-grow: 1; flex-basis: 0; margin-right: 24px; }
+.step-title { font-size: 24px; margin-bottom: 4px; color: rgb(94, 226, 233); }
+.body { white-space: normal; }
+.boats { margin-bottom: 22px; }
+.wait { height: 5px; margin-top: 22px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.12); }
+.wait-fill { height: 5px; width: 100%; border-radius: 3px; background-color: rgb(20, 210, 220); }
+
+.results { flex-direction: row; justify-content: space-between; }
+.results-left { width: 440px; }
+.final { font-size: 82px; margin: -8px 0 6px 0; color: rgb(255, 201, 77); }
+.stat { flex-direction: row; justify-content: space-between; padding: 3px 0; border-bottom-width: 1px; border-bottom-color: rgba(255, 255, 255, 0.1); }
+.ask { margin: 16px 0 6px 0; }
+.buttons { margin-top: 22px; }
+.initials { width: 110px; margin: 0 10px 0 0; font-size: 28px; }
+.initials > .unity-base-text-field__input { padding: 5px 10px; border-radius: 8px; border-width: 2px; border-color: rgb(20, 210, 220); background-color: rgb(6, 20, 26); color: white; -unity-text-align: middle-center; }

@@ -1,0 +1,135 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Tidewall.Editor
+{
+    /// <summary>Draws the small textures the game needs, so none of them have to be licensed.</summary>
+    public static class Paintbox
+    {
+        public const string Folder = "Assets/Tidewall/Art/Textures/";
+
+        public static void DrawAll()
+        {
+            for (var i = 0; i < 4; i++) Save($"splat_{i}", 128, 128, Splat(i + 1));
+            Save("glint", 256, 256, (x, y) =>
+            {
+                float px = x - 128, py = y - 128, r = Mathf.Sqrt(px * px + py * py);
+                var core = Mathf.Pow(Mathf.Clamp01(1 - r / 70), 2.2f);
+                var wide = Mathf.Pow(Mathf.Clamp01(1 - Mathf.Abs(px) / 128), 1.6f) * Mathf.Exp(-py * py / 5);
+                var tall = Mathf.Pow(Mathf.Clamp01(1 - Mathf.Abs(py) / 80), 1.6f) * Mathf.Exp(-px * px / 5);
+                var a = Mathf.Clamp01(core + wide + tall);
+                return new Color(1, Mathf.Lerp(0.72f, 1, a), Mathf.Lerp(0.45f, 1, a * a), a);
+            });
+            Save("soft", 64, 64, (x, y) => new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1 - Mathf.Sqrt((x - 32) * (x - 32) + (y - 32) * (y - 32)) / 32), 1.5f)));
+            Save("drop", 64, 64, (x, y) =>
+            {
+                float px = (x - 32) / 30, py = (y - 32) / 30, r = Mathf.Sqrt(px * px + py * py);
+                var light = 0.72f + 0.28f * Mathf.Clamp01(py * 0.7f + px * 0.4f + 0.4f);
+                var shine = Mathf.Clamp01(1 - ((px - 0.3f) * (px - 0.3f) + (py - 0.35f) * (py - 0.35f)) * 18);
+                return new Color(light + shine, light + shine, light + shine, Mathf.Clamp01((1 - r) * 15));
+            });
+            Save("hazard", 256, 64, (x, y) => Mathf.Repeat(x + (64 - y) * 0.5f, 40) < 20 ? Hex(0x17181a) : Hex(0xe8b52c));
+            Save("rival_flag", 340, 200, Flag);
+            Save("drum_label", 1024, 128, Label);
+            Save("waves", 512, 512, Waves());
+            AssetDatabase.Refresh();
+        }
+
+        private static Color Hex(int c) => new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255);
+
+        private static void Save(string name, int w, int h, Func<float, float, Color> paint)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color[w * h];
+            for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) pixels[y * w + x] = paint(x + 0.5f, y + 0.5f);
+            t.SetPixels(pixels);
+            File.WriteAllBytes(Folder + name + ".png", t.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(t);
+        }
+
+        private static Func<float, float, Color> Splat(int seed)
+        {
+            var random = new System.Random(seed * 7919);
+            float R() => (float)random.NextDouble();
+            var blobs = new Vector3[26];
+            var arms = new Vector3[17];
+            for (var i = 0; i < 9; i++) blobs[i] = new Vector3(64 + (R() - 0.5f) * 24, 64 + (R() - 0.5f) * 24, 13 + R() * 9);
+            for (var i = 0; i < 17; i++)
+            {
+                float a = R() * 6.28f, l = 24 + R() * 30, w = 2 + R() * 4;
+                arms[i] = new Vector3(64 + Mathf.Cos(a) * l, 64 + Mathf.Sin(a) * l, w / 2);
+                blobs[9 + i] = new Vector3(arms[i].x, arms[i].y, w * (0.8f + R() * 0.8f));
+            }
+            return (x, y) =>
+            {
+                var p = new Vector2(x, y);
+                var d = float.MaxValue;
+                foreach (var b in blobs) d = Mathf.Min(d, Vector2.Distance(p, b) - b.z);
+                foreach (var s in arms)
+                {
+                    Vector2 c = new Vector2(64, 64), to = (Vector2)s - c;
+                    var t = Mathf.Clamp01(Vector2.Dot(p - c, to) / to.sqrMagnitude);
+                    d = Mathf.Min(d, Vector2.Distance(p, c + to * t) - s.z);
+                }
+                // Thicker in the middle, with a wet rim.
+                var shade = d > -3 ? 0.82f : 1;
+                return new Color(shade, shade, shade, Mathf.Clamp01(0.5f - d));
+            };
+        }
+
+        private static Color Flag(float x, float y)
+        {
+            y = 200 - y;
+            float Oval(float cx, float cy, float rx, float ry) => (x - cx) * (x - cx) / (rx * rx) + (y - cy) * (y - cy) / (ry * ry);
+            if (Oval(170, 94, 36, 14) < 1) return Hex(0xff7b2e);
+            if (Oval(170, 96, 46, 24) < 1 || x > 146 && x < 194 && y > 118 && y < 138) return Hex(0x17181b);
+            if (Oval(170, 100, 62, 62) < 1) return Hex(0xfff3df);
+            return y > 78 && y < 122 ? Hex(0x17181b) : Hex(0xd3221f);
+        }
+
+        private static readonly string[] Letters =
+        {
+            "11110 10001 10001 11110 10000 10000 10000", "01110 10001 10001 11111 10001 10001 10001", "11111 00100 00100 00100 00100 00100 11111",
+            "10001 11001 11001 10101 10011 10011 10001", "11111 00100 00100 00100 00100 00100 00100",
+        };
+
+        /// <summary>PAINT, stencilled four times round the drum.</summary>
+        private static Color Label(float x, float y)
+        {
+            float u = Mathf.Repeat(x, 256) - 28, v = 128 - y - 22;
+            int letter = Mathf.FloorToInt(u / 40), row = Mathf.FloorToInt(v / 12), column = Mathf.FloorToInt((u - letter * 40) / 6.6f);
+            var ink = u >= 0 && letter < 5 && row >= 0 && row < 7 && column >= 0 && column < 5 && Letters[letter][row * 6 + column] == '1';
+            return ink ? Hex(0xd4146a) : Hex(0xfff4e0);
+        }
+
+        /// <summary>Tiling wave normals, built from sines with whole-number frequencies so the edges always meet.</summary>
+        private static Func<float, float, Color> Waves()
+        {
+            const float tau = Mathf.PI * 2;
+            var random = new System.Random(7);
+            float R() => (float)random.NextDouble();
+            var waves = new Vector4[56];
+            for (var i = 0; i < waves.Length; i++)
+            {
+                float f = 2 + Mathf.Pow(R(), 1.7f) * 34, a = R() * tau, kx = Mathf.Round(Mathf.Cos(a) * f), ky = Mathf.Round(Mathf.Sin(a) * f);
+                if (kx == 0 && ky == 0) kx = 2;
+                waves[i] = new Vector4(kx, ky, R() * tau, 0.5f / Mathf.Pow(Mathf.Sqrt(kx * kx + ky * ky), 1.05f));
+            }
+            return (x, y) =>
+            {
+                float dx = 0, dy = 0;
+                foreach (var w in waves)
+                {
+                    var s = (w.x * x + w.y * y) / 512 * tau + w.z;
+                    var c = Mathf.Cos(s) * Mathf.Exp(Mathf.Sin(s) * 0.7f) * w.w; // exp() sharpens the crests
+                    dx += c * w.x;
+                    dy += c * w.y;
+                }
+                var n = new Vector3(-dx * 0.16f, -dy * 0.16f, 1).normalized;
+                return new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1);
+            };
+        }
+    }
+}

@@ -1,0 +1,558 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Tidewall.Game;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
+using Pose = Tidewall.Game.Pose;
+
+namespace Tidewall.Editor
+{
+    /// <summary>Turns the exported models into Unity assets and puts the game scene together. Safe to run again.</summary>
+    public static class WorldBuilder
+    {
+        private const string Root = "Assets/Tidewall/", Data = "Tools/export/data/", Made = Root + "Generated/", ScenePath = Root + "Tidewall.unity";
+
+        [Serializable] private sealed class WorldFile { public Group[] groups; }
+        [Serializable] private sealed class Box { public float[] min, max; }
+        [Serializable] private sealed class Group { public string name; public float[] origin, joints; public Box[] bounds; public Part[] parts; }
+        [Serializable] private sealed class Part
+        {
+            public string texture; public float roughness, metallic, bump; public float[] emission; public bool doubleSided, skinned;
+            public int vertices, indices, offset;
+        }
+
+        private static byte[] bytes;
+        private static Dictionary<string, Group> groups;
+        private static MeshLibrary library;
+        private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+
+        [MenuItem("Tidewall/Rebuild World")]
+        public static void Build()
+        {
+            Directory.CreateDirectory(Made + "Materials");
+            Paintbox.DrawAll();
+            ImportTextures();
+            Quality();
+
+            bytes = File.ReadAllBytes(Data + "world.bytes");
+            groups = JsonUtility.FromJson<WorldFile>(File.ReadAllText(Data + "world.json")).groups.ToDictionary(g => g.name);
+            materials.Clear();
+            AssetDatabase.DeleteAsset(Made + "Meshes.asset");
+            library = ScriptableObject.CreateInstance<MeshLibrary>();
+            AssetDatabase.CreateAsset(library, Made + "Meshes.asset");
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Compose();
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            AssetDatabase.SaveAssets();
+            Debug.Log("Tidewall world built");
+        }
+
+        // ---- Project settings ----
+
+        private static void Quality()
+        {
+            PlayerSettings.productName = "Tidewall";
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.WebGL.template = "PROJECT:Tidewall";
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.runInBackground = false;
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
+            var s = new SerializedObject(pipeline);
+            s.FindProperty("m_MSAA").intValue = 4;
+            s.FindProperty("m_ShadowDistance").floatValue = 42;
+            s.FindProperty("m_ShadowCascadeCount").intValue = 2;
+            s.FindProperty("m_MainLightShadowmapResolution").intValue = 2048;
+            s.FindProperty("m_SoftShadowsSupported").boolValue = true;
+            s.ApplyModifiedPropertiesWithoutUndo();
+            var renderer = new SerializedObject(AssetDatabase.LoadAssetAtPath<Object>("Assets/Settings/PC_Renderer.asset"));
+            renderer.FindProperty("m_RenderingMode").intValue = 0; // plain forward: one sun, no clusters
+            renderer.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void ImportTextures()
+        {
+            foreach (var path in Directory.GetFiles(Paintbox.Folder).Where(f => f.EndsWith(".jpg") || f.EndsWith(".png")))
+            {
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                var name = Path.GetFileNameWithoutExtension(path);
+                var before = EditorJsonUtility.ToJson(importer);
+                var shape = name.StartsWith("splat") || name == "glint" || name == "soft" || name == "drop";
+                importer.textureType = name.EndsWith("_nor") ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                importer.sRGBTexture = !(name.EndsWith("_nor") || name.EndsWith("_arm") || name == "waves");
+                importer.maxTextureSize = 1024;
+                importer.anisoLevel = 8;
+                importer.alphaIsTransparency = shape;
+                importer.npotScale = TextureImporterNPOTScale.ToNearest;
+                importer.wrapMode = shape ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                importer.textureCompression = name == "waves" || shape ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
+                if (EditorJsonUtility.ToJson(importer) != before) importer.SaveAndReimport();
+            }
+        }
+
+        private static Texture2D Texture(string name) =>
+            AssetDatabase.LoadAssetAtPath<Texture2D>(Paintbox.Folder + name + ".jpg") ?? AssetDatabase.LoadAssetAtPath<Texture2D>(Paintbox.Folder + name + ".png");
+
+        // ---- Materials and meshes ----
+
+        private static Material Save(string name, string shader, Action<Material> set)
+        {
+            if (materials.TryGetValue(name, out var m)) return m;
+            var path = $"{Made}Materials/{name}.mat";
+            m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var isNew = m == null;
+            if (isNew) m = new Material(Shader.Find(shader));
+            m.shader = Shader.Find(shader);
+            set(m);
+            if (isNew) AssetDatabase.CreateAsset(m, path);
+            EditorUtility.SetDirty(m);
+            return materials[name] = m;
+        }
+
+        private static Material Look(Part p, string special = null)
+        {
+            var glow = p.emission.Max() > 0;
+            var name = special ?? $"{(p.texture == "" ? "plain" : p.texture)}_r{p.roughness * 100:0}_m{p.metallic * 100:0}{(p.doubleSided ? "_2s" : "")}{(glow ? "_e" + string.Join("-", p.emission.Select(e => (e * 1000).ToString("0"))) : "")}";
+            return Save(name, "Tidewall/Lit", m =>
+            {
+                var cloth = p.texture == "denim_fabric";
+                if (p.texture != "" && !cloth)
+                {
+                    m.SetTexture("_BaseMap", Texture(p.texture + "_diff") ?? Texture(p.texture));
+                    m.SetTexture("_ArmMap", Texture(p.texture + "_arm"));
+                }
+                m.SetTexture("_BumpMap", p.texture == "" ? null : Texture(p.texture + "_nor"));
+                m.SetFloat("_BumpScale", p.bump);
+                m.SetFloat("_Roughness", p.roughness);
+                m.SetFloat("_Metallic", p.metallic);
+                m.SetColor("_EmissionColor", new Color(p.emission[0], p.emission[1], p.emission[2]));
+                m.SetFloat("_Cull", (float)(p.doubleSided ? CullMode.Off : CullMode.Back));
+            });
+        }
+
+        private static T[] Read<T>(ref int at, int count, int size) where T : struct
+        {
+            var a = new T[count];
+            Buffer.BlockCopy(bytes, at, a, 0, count * size);
+            at += count * size;
+            return a;
+        }
+
+        private static Mesh MakeMesh(string name, Part p, float[] joints)
+        {
+            int at = p.offset, n = p.vertices;
+            float[] pos = Read<float>(ref at, n * 3, 4), nor = Read<float>(ref at, n * 3, 4), uv = Read<float>(ref at, n * 2, 4), col = Read<float>(ref at, n * 3, 4);
+            float[] bone = p.skinned ? Read<float>(ref at, n * 4, 4) : null, weight = p.skinned ? Read<float>(ref at, n * 4, 4) : null;
+            var index = Read<int>(ref at, p.indices, 4);
+
+            var mesh = new Mesh { name = name, indexFormat = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(Enumerable.Range(0, n).Select(i => new Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])).ToArray());
+            mesh.SetNormals(Enumerable.Range(0, n).Select(i => new Vector3(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2])).ToArray());
+            mesh.SetUVs(0, Enumerable.Range(0, n).Select(i => new Vector2(uv[i * 2], uv[i * 2 + 1])).ToArray());
+            var colors = Enumerable.Range(0, n).Select(i => new Color(col[i * 3], col[i * 3 + 1], col[i * 3 + 2], 1)).ToArray();
+            if (colors.Max(c => c.maxColorComponent) > 1) mesh.SetColors(colors);
+            else mesh.SetColors(colors.Select(c => (Color32)c).ToArray());
+            mesh.SetIndices(index, MeshTopology.Triangles, 0);
+            mesh.RecalculateTangents();
+            if (p.skinned)
+            {
+                mesh.boneWeights = Enumerable.Range(0, n).Select(i => new BoneWeight
+                {
+                    boneIndex0 = (int)bone[i * 4], boneIndex1 = (int)bone[i * 4 + 1], boneIndex2 = (int)bone[i * 4 + 2], boneIndex3 = (int)bone[i * 4 + 3],
+                    weight0 = weight[i * 4], weight1 = weight[i * 4 + 1], weight2 = weight[i * 4 + 2], weight3 = weight[i * 4 + 3],
+                }).ToArray();
+                mesh.bindposes = Enumerable.Range(0, joints.Length / 3).Select(i => Matrix4x4.Translate(-Joint(joints, i))).ToArray();
+            }
+            mesh.RecalculateBounds();
+            mesh.Optimize();
+            return Keep(mesh);
+        }
+
+        private static Mesh Keep(Mesh mesh)
+        {
+            MeshUtility.SetMeshCompression(mesh, ModelImporterMeshCompression.Low);
+            AssetDatabase.AddObjectToAsset(mesh, library);
+            return mesh;
+        }
+
+        private static Vector3 Joint(float[] j, int i) => new Vector3(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]);
+        private static Vector3 Vec(float[] v) => new Vector3(v[0], v[1], v[2]);
+        private static Bounds ToBounds(Box b) { var r = new Bounds(); r.SetMinMax(Vec(b.min), Vec(b.max)); return r; }
+
+        private static GameObject Child(string name, Transform parent, params Type[] parts)
+        {
+            var o = new GameObject(name, parts);
+            if (parent != null) o.transform.SetParent(parent, false);
+            return o;
+        }
+
+        private static GameObject Model(string group, Transform parent, bool shadows = true, Func<Part, string> special = null)
+        {
+            var g = groups[group];
+            var o = Child(group, parent);
+            for (var i = 0; i < g.parts.Length; i++)
+            {
+                var part = Child($"{group}_{i}", o.transform, typeof(MeshFilter), typeof(MeshRenderer));
+                part.GetComponent<MeshFilter>().sharedMesh = MakeMesh(part.name, g.parts[i], null);
+                var r = part.GetComponent<MeshRenderer>();
+                r.sharedMaterial = Look(g.parts[i], special?.Invoke(g.parts[i]));
+                r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            }
+            return o;
+        }
+
+        // ---- The scene ----
+
+        private static void Compose()
+        {
+            var world = Child("World", null).transform;
+            var dock = Model("Dock", world, true, p => p.emission.Max() > 0 ? "lamps" : null);
+            foreach (var t in dock.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
+            Model("Islands", world, false);
+            BuildOcean(world);
+            var sky = BuildSky(world);
+
+            var view = Child("Round", null, typeof(RoundView)).GetComponent<RoundView>();
+            view.sky = sky;
+            view.rig = BuildCamera();
+            view.effects = BuildEffects(view.transform);
+            view.blockers = groups["Dock"].bounds.Select(ToBounds).ToArray();
+            view.floating = Enumerable.Range(0, 4).Select(i =>
+            {
+                var f = Model($"Float_{i}", world, false).transform;
+                f.position = Vec(groups[$"Float_{i}"].origin);
+                return f;
+            }).ToArray();
+
+            view.player = BuildCharacter("player", view.transform);
+            view.player.transform.position = new Vector3(-0.42f, 0, -0.12f);
+            view.arms = BuildCharacter("arms", view.transform);
+            foreach (var r in view.arms.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+            view.rivals = new Character[12];
+            foreach (var (name, type) in new[] { ("rookie", 0), ("sharpshooter", 1), ("shield", 2) })
+            {
+                var first = BuildCharacter(name, view.transform);
+                for (var spot = 0; spot < 4; spot++)
+                {
+                    if (spot == 3 && type != 1) continue;
+                    var c = spot == 0 ? first : Object.Instantiate(first, view.transform);
+                    c.name = $"{name} {spot}";
+                    c.transform.SetPositionAndRotation(World.Cover[spot], Quaternion.LookRotation(-World.Cover[spot]));
+                    view.rivals[type * 4 + spot] = c;
+                }
+            }
+
+            view.gold = new[] { BuildBoat("gold", view.transform), BuildBoat("gold", view.transform) };
+            view.barge = new[] { BuildBoat("barge", view.transform) };
+            view.ferry = new[] { BuildBoat("ferry", view.transform) };
+            view.sailSpeeds = new[] { 1.5f, -1.9f, 2.4f, 2.1f };
+            var places = new[] { new Vector3(-45, World.Water, 95), new Vector3(40, World.Water, 140), new Vector3(95, World.Water, 210), new Vector3(-120, World.Water, 170) };
+            var sizes = new[] { 1, 1.15f, 1.3f, 1.1f };
+            view.sails = Enumerable.Range(0, 4).Select(i =>
+            {
+                var b = Child($"Sailboat {i}", world, typeof(BoatView)).GetComponent<BoatView>();
+                Model($"Sail_{i}", b.transform, false);
+                BuildWake(b.transform, 20 * sizes[i], 7 * sizes[i], -9 * sizes[i], 0.4f);
+                b.transform.position = places[i];
+                b.heel = 0.1f;
+                return b;
+            }).ToArray();
+
+            var game = Child("Game", null, typeof(UIDocument), typeof(Sfx), typeof(GameLoop)).GetComponent<GameLoop>();
+            game.view = view;
+            game.rig = view.rig;
+            game.sfx = game.GetComponent<Sfx>();
+            game.document = game.GetComponent<UIDocument>();
+            game.document.panelSettings = BuildPanel();
+        }
+
+        private static PanelSettings BuildPanel()
+        {
+            var panel = Asset<PanelSettings>("Panel");
+            panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(Root + "UI/Tidewall.tss");
+            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panel.referenceResolution = new Vector2Int(1280, 720);
+            panel.screenMatchMode = PanelScreenMatchMode.Shrink;
+            EditorUtility.SetDirty(panel);
+            return panel;
+        }
+
+        private static T Asset<T>(string name) where T : ScriptableObject
+        {
+            var path = $"{Made}{name}.asset";
+            var a = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (a != null) return a;
+            a = ScriptableObject.CreateInstance<T>();
+            AssetDatabase.CreateAsset(a, path);
+            return a;
+        }
+
+        private static CameraRig BuildCamera()
+        {
+            var o = Child("Camera", null, typeof(Camera), typeof(AudioListener), typeof(CameraRig));
+            o.tag = "MainCamera";
+            o.transform.SetPositionAndRotation(new Vector3(0, 1.52f, -0.5f), Quaternion.Euler(2.6f, 0, 0));
+            var c = o.GetComponent<Camera>();
+            c.fieldOfView = 50;
+            c.nearClipPlane = 0.05f;
+            c.farClipPlane = 4000;
+            c.allowHDR = true;
+            var extra = c.GetUniversalAdditionalCameraData();
+            extra.renderPostProcessing = true;
+            extra.antialiasing = AntialiasingMode.None;
+
+            var profile = Asset<VolumeProfile>("Grade");
+            foreach (var old in profile.components.ToArray()) Object.DestroyImmediate(old, true);
+            profile.components.Clear();
+            T Add<T>() where T : VolumeComponent { var v = profile.Add<T>(true); v.name = typeof(T).Name; AssetDatabase.AddObjectToAsset(v, profile); return v; }
+            Add<Tonemapping>().mode.value = TonemappingMode.ACES;
+            var bloom = Add<Bloom>();
+            bloom.threshold.value = 1.1f; bloom.intensity.value = 0.45f; bloom.scatter.value = 0.62f; bloom.tint.value = new Color(1, 0.9f, 0.78f);
+            var grade = Add<ColorAdjustments>();
+            grade.postExposure.value = 0.35f; grade.contrast.value = 6; grade.saturation.value = 8;
+            var vignette = Add<Vignette>();
+            vignette.intensity.value = 0.22f; vignette.smoothness.value = 0.5f;
+            EditorUtility.SetDirty(profile);
+            var volume = Child("Grade", o.transform, typeof(Volume)).GetComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = profile;
+            return o.GetComponent<CameraRig>();
+        }
+
+        private static SkyLight BuildSky(Transform world)
+        {
+            var sun = Child("Sun", world, typeof(Light)).GetComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.92f;
+            RenderSettings.sun = sun;
+            RenderSettings.skybox = Save("sky", "Tidewall/Sky", _ => { });
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.00105f;
+
+            var probe = Child("Sky reflections", world, typeof(ReflectionProbe)).GetComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            probe.resolution = 128;
+            probe.hdr = true;
+            probe.cullingMask = 0; // the sky only
+            probe.size = Vector3.one * 5000;
+            probe.farClipPlane = 4000;
+            probe.transform.position = new Vector3(0, 3, 6);
+
+            var sky = Child("Sky", world, typeof(SkyLight)).GetComponent<SkyLight>();
+            sky.sun = sun;
+            sky.probe = probe;
+            sky.lamps = materials["lamps"];
+            sky.enabled = false; // run OnEnable again now that everything is set
+            sky.enabled = true;
+            return sky;
+        }
+
+        private static Mesh Flat(string name, float width, float depth, int cells = 1)
+        {
+            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            for (var z = 0; z <= cells; z++) for (var x = 0; x <= cells; x++)
+            {
+                float a = x / (float)cells, b = z / (float)cells;
+                v.Add(new Vector3((a - 0.5f) * width, 0, (b - 0.5f) * depth));
+                uv.Add(new Vector2(a, b));
+                if (x == cells || z == cells) continue;
+                var i = z * (cells + 1) + x;
+                t.AddRange(new[] { i, i + cells + 1, i + 1, i + 1, i + cells + 1, i + cells + 2 });
+            }
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            AssetDatabase.AddObjectToAsset(mesh, library);
+            return mesh;
+        }
+
+        private static GameObject Surface(string name, Transform parent, Mesh mesh, Material material)
+        {
+            var o = Child(name, parent, typeof(MeshFilter), typeof(MeshRenderer));
+            o.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var r = o.GetComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return o;
+        }
+
+        private static void BuildOcean(Transform world)
+        {
+            var o = Surface("Ocean", world, Flat("Ocean", 7000, 7000, 24), Save("ocean", "Tidewall/Ocean", m => m.SetTexture("_Waves", Texture("waves"))));
+            o.transform.position = new Vector3(0, World.Water, 0);
+        }
+
+        private static void BuildWake(Transform boat, float length, float width, float x, float strength)
+        {
+            var o = Surface("Wake", boat, Flat($"Wake {length:0}x{width:0}", length, width), Save($"wake_{strength * 100:0}", "Tidewall/Wake", m => m.SetFloat("_Strength", strength)));
+            o.transform.localPosition = new Vector3(x, 0.05f, 0);
+        }
+
+        private static BoatView BuildBoat(string type, Transform parent)
+        {
+            var b = Child($"Boat {type}", parent, typeof(BoatView)).GetComponent<BoatView>();
+            Model($"Boat_{type}", b.transform, false);
+            b.target = ToBounds(groups[$"Boat_{type}"].bounds[0]);
+            b.fast = type == "gold";
+            if (groups.TryGetValue($"Boat_{type}_target", out var g))
+            {
+                var t = Model(g.name, b.transform, false);
+                t.transform.localPosition = Vec(g.origin);
+                b.targetObject = t;
+                if (type == "ferry") b.flag = t.GetComponentInChildren<MeshFilter>();
+            }
+            float length = type == "gold" ? 30 : type == "ferry" ? 34 : 20, hull = type == "gold" ? 8.6f : type == "ferry" ? 19 : 14;
+            BuildWake(b.transform, length, type == "gold" ? 8 : 10, -length / 2 + hull * 0.42f, type == "gold" ? 1.2f : 0.7f);
+            return b;
+        }
+
+        private static Character BuildCharacter(string outfit, Transform parent)
+        {
+            var g = groups[$"Body_{outfit}"];
+            var c = Child(outfit, parent, typeof(Character)).GetComponent<Character>();
+            c.bones = new Transform[g.joints.Length / 3];
+            for (var i = 0; i < c.bones.Length; i++)
+            {
+                var up = Character.Parent[i];
+                c.bones[i] = Child($"Bone {i}", up < 0 ? c.transform : c.bones[up]).transform;
+                c.bones[i].localPosition = Joint(g.joints, i) - (up < 0 ? Vector3.zero : Joint(g.joints, up));
+            }
+            var body = Child("Body", c.transform, typeof(SkinnedMeshRenderer)).GetComponent<SkinnedMeshRenderer>();
+            body.sharedMesh = MakeMesh($"Body {outfit}", g.parts[0], g.joints);
+            body.sharedMaterial = Look(g.parts[0]);
+            body.bones = c.bones;
+            body.rootBone = c.bones[0];
+            body.localBounds = new Bounds(new Vector3(0, 0, 0.1f), new Vector3(2.4f, 2.8f, 2.4f));
+            body.updateWhenOffscreen = false;
+            c.marker = Model($"Marker_{outfit}", c.transform).transform;
+            c.muzzle = Child("Muzzle", c.marker).transform;
+            c.muzzle.localPosition = Vec(groups[$"Marker_{outfit}"].origin);
+            if (groups.ContainsKey($"Lens_{outfit}"))
+            {
+                var lens = Model($"Lens_{outfit}", c.bones[Character.Head], false);
+                c.lens = lens.GetComponentInChildren<Renderer>();
+            }
+            if (outfit == "shield") c.shield = Model("Shield", c.transform).transform;
+            return c;
+        }
+
+        private static Effects BuildEffects(Transform parent)
+        {
+            var fx = Child("Effects", parent, typeof(Effects)).GetComponent<Effects>();
+            fx.quad = Keep(Object.Instantiate(Resources.GetBuiltinResource<Mesh>("Quad.fbx")));
+            fx.ball = Keep(Object.Instantiate(Resources.GetBuiltinResource<Mesh>("Sphere.fbx")));
+            White(fx.quad);
+            White(fx.ball);
+            Material Paint(string name, string texture, bool lit, bool add, bool through) => Save(name, "Tidewall/Effect", m =>
+            {
+                m.SetTexture("_BaseMap", texture == null ? null : Texture(texture));
+                m.SetFloat("_Src", (float)BlendMode.SrcAlpha);
+                m.SetFloat("_Dst", (float)(add ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+                m.SetFloat("_ZTest", (float)(through ? CompareFunction.Always : CompareFunction.LessEqual));
+                m.SetFloat("_Lit", lit ? 1 : 0);
+                if (lit) m.EnableKeyword("_LIT"); else m.DisableKeyword("_LIT");
+                if (through) m.renderQueue = 3100;
+            });
+            fx.splats = Enumerable.Range(0, 4).Select(i => Paint($"splat_{i}", $"splat_{i}", true, false, false)).ToArray();
+            fx.pellet = Paint("pellet", null, false, false, false);
+            fx.glint = Paint("glint", "glint", false, true, true);
+            fx.drops = Particles("Drops", fx.transform, Paint("drop", "drop", false, false, false), 600, 1, 0);
+            fx.puffs = Particles("Puffs", fx.transform, Paint("puff", "soft", false, false, false), 24, 0, 1);
+            return fx;
+        }
+
+        private static void White(Mesh mesh)
+        {
+            mesh.colors32 = Enumerable.Repeat(new Color32(255, 255, 255, 255), mesh.vertexCount).ToArray();
+        }
+
+        private static ParticleSystem Particles(string name, Transform parent, Material material, int max, float gravity, float grow)
+        {
+            var p = Child(name, parent, typeof(ParticleSystem)).GetComponent<ParticleSystem>();
+            var main = p.main;
+            main.loop = true; main.playOnAwake = true; main.maxParticles = max; main.gravityModifier = gravity;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startSpeed = 0; main.startLifetime = 0.28f; main.startSize = 0.2f;
+            var emission = p.emission; emission.enabled = false;
+            var shape = p.shape; shape.enabled = false;
+            var size = p.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1, grow > 0 ? AnimationCurve.Linear(0, 0.4f, 1, 1.8f) : new AnimationCurve(new Keyframe(0, 1), new Keyframe(0.7f, 1), new Keyframe(1, 0)));
+            if (grow > 0)
+            {
+                var fade = p.colorOverLifetime;
+                fade.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) });
+                fade.color = g;
+            }
+            var r = p.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = material;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            return p;
+        }
+
+        // ---- Preview pictures ----
+
+        /// <summary>Draws a staged moment to Logs/still-*.png without starting the game.</summary>
+        public static void Still()
+        {
+            EditorSceneManager.OpenScene(ScenePath);
+            var view = Object.FindFirstObjectByType<RoundView>();
+            var eye = view.rig.transform;
+            foreach (var c in view.GetComponentsInChildren<Character>(true)) { c.Setup(); c.gameObject.SetActive(false); }
+            void Show(Character c, Pose p) { c.gameObject.SetActive(true); c.Apply(p); }
+            Show(view.rivals[0], new Pose { Rise = 1, Ready = 1, Aim = eye.position });
+            Show(view.rivals[4 + 1], new Pose { Rise = 1, Ready = 1, Aim = eye.position });
+            Show(view.rivals[8 + 2], new Pose { Rise = 1, Ready = 1, Aim = eye.position });
+            view.gold[0].transform.position = new Vector3(-12, World.Water, 52);
+            view.gold[1].gameObject.SetActive(false);
+            view.ferry[0].transform.position = new Vector3(14, World.Water, 40);
+            view.barge[0].transform.position = new Vector3(-26, World.Water, 40);
+            var ready = new Pose { Rise = 1, Ready = 1, Aim = eye.position + eye.forward * 14 };
+
+            view.arms.transform.position = eye.position + new Vector3(0.09f, -1.755f, 0.2f);
+            Show(view.arms, ready);
+            Picture(view, "first", 0);
+            Picture(view, "sunset", 1);
+            view.arms.gameObject.SetActive(false);
+            eye.SetPositionAndRotation(new Vector3(1, 2.05f, -2.35f), Quaternion.Euler(4.3f, 0, 0));
+            Show(view.player, ready);
+            Picture(view, "third", 0);
+            eye.SetPositionAndRotation(new Vector3(0.6f, 1.7f, 7), Quaternion.Euler(3, 0, 0));
+            view.player.gameObject.SetActive(false);
+            Picture(view, "close", 0);
+        }
+
+        private static void Picture(RoundView view, string name, float dusk)
+        {
+            view.sky.dusk = dusk;
+            view.sky.enabled = false;
+            view.sky.enabled = true;
+            view.sky.probe.RenderProbe();
+            var camera = view.rig.GetComponent<Camera>();
+            var target = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            for (var i = 0; i < 2; i++)
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+            RenderTexture.active = target;
+            var image = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
+            Directory.CreateDirectory("Logs");
+            File.WriteAllBytes($"Logs/still-{name}.png", image.EncodeToPNG());
+            RenderTexture.active = null;
+        }
+    }
+}

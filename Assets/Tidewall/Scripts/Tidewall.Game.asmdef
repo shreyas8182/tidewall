@@ -1,0 +1,6 @@
+{
+    "name": "Tidewall.Game",
+    "rootNamespace": "Tidewall.Game",
+    "references": ["Tidewall.Rules", "Unity.InputSystem", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+    "autoReferenced": true
+}
