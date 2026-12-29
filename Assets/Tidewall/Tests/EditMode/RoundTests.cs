@@ -219,6 +219,42 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
+        public void ReachingNewCoverGivesHealthBackUpToFull()
+        {
+            foreach (var (from, to) in new[] { (1, 1 + Config.Player.RunHealth), (Config.Player.Health, Config.Player.Health) })
+            {
+                var round = NewRound(3);
+                while (round.Stage == 0)
+                {
+                    round.Player.Health = round.Moving ? round.Player.Health : from;
+                    round.Step(Dt);
+                }
+                Assert.That(round.Player.Health, Is.EqualTo(to));
+            }
+        }
+
+        [Test]
+        public void RivalsAimSlowerAtAPlayerWhoIsNearlyOut()
+        {
+            double FirstAim(int health)
+            {
+                var round = NewRound(3);
+                round.Player.Health = health;
+                double start = 0;
+                while (true)
+                {
+                    round.Step(Dt);
+                    foreach (var e in round.Drain())
+                    {
+                        if (e.Type == EventType.RivalAim && start == 0) start = round.Time;
+                        if (e.Type == EventType.RivalFire) return round.Time - start;
+                    }
+                }
+            }
+            Assert.That(FirstAim(Config.Rivals.HurtAt), Is.EqualTo(FirstAim(5) * Config.Rivals.HurtScale).Within(0.05));
+        }
+
+        [Test]
         public void HitsNeverLandCloserThanTheMercyTime()
         {
             for (uint seed = 0; seed < 20; seed++)
@@ -415,6 +451,7 @@ namespace Tidewall.Rules.Tests
         public void LastsNinetySecondsAndPaysForHealthLeft()
         {
             var round = NewRound(7);
+            while (round.Stage < 2) round.Step(Dt); // each new cover gives health back
             round.Player.Health = 3;
             while (!round.Over) round.Step(Dt);
             Assert.That(round.Time, Is.EqualTo(90).Within(0.05));
@@ -480,10 +517,30 @@ namespace Tidewall.Rules.Tests
                 {
                     round.Step(Dt);
                     foreach (var e in round.Drain()) { if (e.Type == EventType.BossSpawn) spawns++; if (e.Type == EventType.BossAim) bursts++; }
+                    if (round.Boss != null) Assert.That(round.Stage, Is.EqualTo(2), "the boss waits for the last wall");
                     if (round.Boss != null) Assert.That(round.Director.Rivals.Take(3).Count(r => r != null), Is.LessThanOrEqualTo(Config.Boss.Escort));
                 }
                 Assert.That(spawns, Is.EqualTo(1));
-                Assert.That(bursts, Is.InRange(3, 7));
+                Assert.That(bursts, Is.InRange(4, 9));
+                Assert.That(round.Stage, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void BossComesAfterTheLastRunEvenWhenHitsShortenTheRound()
+        {
+            for (uint seed = 0; seed < 10; seed++)
+            {
+                var round = NewRound(seed);
+                round.Player.SetPeek(true);
+                while (round.Boss == null)
+                {
+                    round.Player.Health = 5;
+                    if (!round.Moving && !round.Player.WantsPeek) round.Player.SetPeek(true);
+                    round.Step(Dt);
+                    Assert.That(round.Over, Is.False);
+                }
+                Assert.That(round.TimeLost, Is.GreaterThan(4));
                 Assert.That(round.Stage, Is.EqualTo(2));
             }
         }
@@ -510,14 +567,14 @@ namespace Tidewall.Rules.Tests
             var round = AtBoss(4);
             StandUp(round);
             Fire(round, ShotTarget.Boss(HitZone.Shield));
-            Assert.That(round.Boss.Health, Is.EqualTo(19));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 1));
             Fire(round, ShotTarget.Boss(HitZone.Body));
-            Assert.That(round.Boss.Health, Is.EqualTo(17));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 3));
             Fire(round, ShotTarget.Boss(HitZone.Head));
-            Assert.That(round.Boss.Health, Is.EqualTo(13));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 6));
             round.Explode(new int[0], true);
-            Assert.That(round.Boss.Health, Is.EqualTo(8));
-            Fire(round, ShotTarget.Boss(HitZone.Head));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 10));
+            while (round.Boss.Health > Config.Boss.HeadDamage) { round.Player.Ammo = 8; Fire(round, ShotTarget.Boss(HitZone.Head)); }
             var before = round.Scoring.Score;
             Fire(round, ShotTarget.Boss(HitZone.Head));
             Assert.That(round.Boss.Active, Is.False);

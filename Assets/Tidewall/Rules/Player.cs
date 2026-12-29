@@ -74,6 +74,7 @@ namespace Tidewall.Rules
         /// <summary>New cover comes with a full hopper and one more grenade.</summary>
         public void EndRun()
         {
+            Health = Math.Min(Config.Player.Health, Health + Config.Player.RunHealth);
             Running = false;
             ReloadLeft = 0;
             Ammo = Config.Player.Ammo;

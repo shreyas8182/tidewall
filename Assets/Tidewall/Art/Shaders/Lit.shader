@@ -14,6 +14,7 @@ Shader "Tidewall/Lit"
         _Grime("Dirt and rain streaks", Range(0, 1)) = 0
         _Fade("Sun bleaching", Range(0, 1)) = 0
         _Relief("Distant hill", Range(0, 1)) = 0
+        _Glass("Goggle glass", Range(0, 1)) = 0
         _Team("Uniform dye (alpha: on)", Color) = (1, 1, 1, 0)
         _Band("Armband (alpha: on)", Color) = (1, 1, 1, 0)
         _Shoulder("Shoulder joint", Vector) = (0.18, 1.43, 0, 0)
@@ -36,7 +37,7 @@ Shader "Tidewall/Lit"
             float4 _BaseMap_ST;
             half4 _EmissionColor, _Team, _Band;
             float4 _Shoulder;
-            half _BumpScale, _Roughness, _Metallic, _Cull, _Camo, _Wet, _Grime, _Fade, _Relief;
+            half _BumpScale, _Roughness, _Metallic, _Cull, _Camo, _Wet, _Grime, _Fade, _Relief, _Glass;
         CBUFFER_END
         ENDHLSL
 
@@ -86,6 +87,7 @@ Shader "Tidewall/Lit"
                 // Uniforms are grey-green; skin and boots are not, so dye only what has little colour of its own.
                 half high = max(albedo.r, max(albedo.g, albedo.b)), low = min(albedo.r, min(albedo.g, albedo.b));
                 half dyed = (1.0 - smoothstep(0.35, 0.55, (high - low) / max(high, 0.02))) * _Team.a;
+                dyed = max(dyed, step(0.2, _Glass)); // the frame uses 0.3: dyed, but no mirror
                 albedo = lerp(albedo, dot(albedo, half3(0.3, 0.5, 0.2)) * _Team.rgb * 1.15, dyed);
                 // A strip of coloured tape round each upper arm, so the sides are easy to tell apart.
                 float2 arm2 = float2(abs(i.rest.x), i.rest.y) - _Shoulder.xy;
@@ -142,6 +144,17 @@ Shader "Tidewall/Lit"
                 s.alpha = 1;
 
                 half4 c = UniversalFragmentPBR(input, s);
+                if (_Glass > 0.5)
+                {
+                    // Goggle glass: a curved mirror of the sky above and the dark deck below. _Shoulder holds its middle and size.
+                    float2 bend = (i.rest.xy - _Shoulder.xy) * _Shoulder.zw;
+                    float3 side = normalize(cross(float3(0, 1, 0), n));
+                    float3 seen = reflect(-input.viewDirectionWS, normalize(n + float3(0, 0.55, 0) * bend.y + side * bend.x * 0.6));
+                    float3 mirror = seen.y > 0 ? TwSkyBase(seen) : float3(0.05, 0.038, 0.030);
+                    mirror = lerp(float3(0.05, 0.038, 0.030), mirror, smoothstep(-0.04, 0.05, seen.y));
+                    float edge = pow(1.0 - saturate(dot(n, input.viewDirectionWS)), 3.0);
+                    c.rgb = c.rgb * 0.35 + mirror * lerp(_Team.rgb * 1.3, 1.0, 0.12 + 0.5 * edge) + _EmissionColor.rgb;
+                }
                 c.rgb = MixFog(c.rgb, i.fog);
                 if (_Relief > 0)
                 {

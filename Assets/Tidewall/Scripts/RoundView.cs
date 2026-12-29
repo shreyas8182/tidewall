@@ -348,7 +348,7 @@ namespace Tidewall.Game
                         var place = World.Spot(stage, e.Spot);
                         body.transform.SetPositionAndRotation(place, Quaternion.LookRotation(World.Base[stage] - place));
                         body.gameObject.SetActive(true);
-                        actors[e.Spot] = new Actor { Body = body, Type = e.Rival, Pose = new Pose { Aim = rig.transform.position, Time = Random.value * 20 } };
+                        actors[e.Spot] = new Actor { Body = body, Type = e.Rival, Pose = new Pose { Aim = rig.transform.position, Time = Random.value * 20, Alive = 1, Side = 1 } };
                         break;
                     case EventType.RivalAim:
                         sfx.Play(e.Rival == RivalType.Sharpshooter ? Sound.GlintFast : Sound.Glint, Pan(World.Spot(stage, e.Spot) + Vector3.up * 1.4f));
@@ -385,7 +385,8 @@ namespace Tidewall.Game
                         ClearGrenades();
                         break;
                     case EventType.MoveDone:
-                        hud.Callout(e.Index == 1 ? "Sharpshooters. They fire fast" : "Shields up. Aim for the head", Tone.Info);
+                        hud.Callout(e.Index == 1 ? "Patched up. Sharpshooters fire fast" : "Patched up. Aim for the head", Tone.Info);
+                        sfx.Play(Sound.Healed);
                         break;
                     case EventType.WipeStart: sfx.Play(Sound.Wipe); break;
                     case EventType.WipeDone: sfx.Play(Sound.Healed); hud.Callout("Wiped clean", Tone.Gold); hud.CleanVisor(); break;
@@ -402,6 +403,7 @@ namespace Tidewall.Game
             var a = actors[e.Spot];
             if (a == null) return;
             a.Pose.Hit = 1;
+            a.Pose.Side = Random.value < 0.5f ? -1 : 1;
             var p = a.Body.HeadCenter;
             if (e.ByBarrel || e.ByGrenade)
             {
@@ -479,6 +481,7 @@ namespace Tidewall.Game
                 {
                     Hurt = 1;
                     self.Hit = 1;
+                    self.Side = Random.value < 0.5f ? -1 : 1;
                     rig.Shake(0.09f);
                     hud.VisorSplat(color, third ? 2 : 4);
                     if (third) effects.AddSplat(player.ChestCenter + new Vector3(0, 0.05f, -0.15f), Vector3.back, color, 0.22f, player.bones[Character.Chest], 6);

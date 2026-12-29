@@ -19,7 +19,7 @@ namespace Tidewall.Game
 
         public void Begin(Vector3 aim)
         {
-            pose = new Pose { Rise = 1, Ready = 1, Aim = aim };
+            pose = new Pose { Rise = 1, Ready = 1, Aim = aim, Alive = 0.6f, Side = 1 };
             speed = sink = 0;
             gameObject.SetActive(true);
         }

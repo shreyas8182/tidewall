@@ -142,6 +142,7 @@ namespace Tidewall.Game
 
         public void BossBar(float health, bool on)
         {
+            callout.parent.style.top = Length.Percent(on ? 29 : 23); // clear of the boss bar and the boat notice
             bossBox.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             bossFill.style.width = Length.Percent(health * 100);
         }

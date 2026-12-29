@@ -15,6 +15,10 @@ namespace Tidewall.Game
         public float Down, Reload, Time;
         /// <summary>0 still, 1 sprinting. Stride is the running cycle in radians.</summary>
         public float Run, Stride;
+        /// <summary>Which side a hit came from, -1 to 1. It decides which way the body twists and falls.</summary>
+        public float Side;
+        /// <summary>0 for a body whose aim must not move by itself, 1 for natural sway and looking about.</summary>
+        public float Alive;
     }
 
     /// <summary>Poses a whole body from a few numbers. Feet stay planted; arms always reach the marker.</summary>
@@ -58,12 +62,12 @@ namespace Tidewall.Game
             }
             if (lens == null || !Application.isPlaying) return;
             lensMaterial = lens.material;
-            lensColor = lensMaterial.GetColor(Emission) / 0.06f;
+            lensColor = lensMaterial.GetColor(Emission) / 0.021f;
         }
 
         public void SetLensGlow(float amount)
         {
-            if (lensMaterial != null) lensMaterial.SetColor(Emission, lensColor * (0.06f + amount));
+            if (lensMaterial != null) lensMaterial.SetColor(Emission, lensColor * (0.021f + amount));
         }
 
         public void Apply(Pose p)
@@ -71,18 +75,21 @@ namespace Tidewall.Game
             float rise = Smooth(p.Rise), down = Smooth(p.Down), t = p.Time, breathe = Mathf.Sin(t * 1.9f) * 0.006f;
             var local = transform.InverseTransformPoint(p.Aim);
             var yaw = Mathf.Clamp(Mathf.Atan2(-local.x, local.z), -0.7f, 0.7f) * (1 - down);
+            // Two slow, uneven rhythms so no two soldiers move together.
+            float drift = (Mathf.Sin(t * 0.73f) + 0.6f * Mathf.Sin(t * 1.31f + 2)) * p.Alive, shift = (Mathf.Sin(t * 0.47f + 1) + 0.4f * Mathf.Sin(t * 1.07f)) * p.Alive;
+            var fall = down * (p.Side < 0 ? -1 : 1);
             var lunge = Mathf.Sin(Mathf.Min(1, p.Rise) * Mathf.PI) * 0.03f;
 
-            bones[Hips].localPosition = new Vector3(0.02f * Mathf.Sin(t * 0.9f) * rise, Mathf.Lerp(0.33f, 0.885f, rise) - down * 0.42f + breathe,
+            bones[Hips].localPosition = new Vector3(0.02f * Mathf.Sin(t * 0.9f) * rise + shift * 0.028f * rise - fall * 0.16f + p.Hit * p.Side * -0.05f, Mathf.Lerp(0.33f, 0.885f, rise) - down * 0.42f + breathe - Mathf.Abs(shift) * 0.012f * rise,
                 -(Mathf.Lerp(0.1f, 0.04f, rise) + p.Hit * 0.07f + down * 0.16f));
             if (p.Run > 0)
                 bones[Hips].localPosition = Vector3.Lerp(bones[Hips].localPosition, new Vector3(0, 0.80f + Mathf.Abs(Mathf.Sin(p.Stride)) * 0.055f, 0), p.Run);
-            bones[Hips].localRotation = Turn(Mathf.Lerp(-0.35f, -0.08f, rise) - lunge, yaw * 0.45f + 0.32f * rise, 0);
+            bones[Hips].localRotation = Turn(Mathf.Lerp(-0.35f, -0.08f, rise) - lunge, yaw * 0.45f + 0.32f * rise + fall * 0.5f, shift * -0.03f * rise + fall * 0.22f + Mathf.Sin(p.Stride) * 0.07f * p.Run);
             var lean = Mathf.Lerp(-0.52f, -0.1f, rise) + p.Hit * 0.28f + down * 0.35f;
             lean = Mathf.Lerp(lean, -0.42f, p.Run);
             var twist = Mathf.Sin(p.Stride) * 0.16f * p.Run;
-            bones[Spine].localRotation = Turn(lean * 0.5f, yaw * 0.2f - 0.1f * rise + twist, p.Hit * 0.1f);
-            bones[Chest].localRotation = Turn(lean * 0.5f + breathe * 0.8f, yaw * 0.35f - 0.12f * rise, p.Hit * 0.12f);
+            bones[Spine].localRotation = Turn(lean * 0.5f, yaw * 0.2f - 0.1f * rise + twist + p.Hit * p.Side * 0.22f + fall * 0.25f, p.Hit * p.Side * 0.1f + fall * 0.2f + shift * 0.025f * rise);
+            bones[Chest].localRotation = Turn(lean * 0.5f + breathe * 0.8f, yaw * 0.35f - 0.12f * rise + p.Hit * p.Side * 0.3f - twist * 1.6f, p.Hit * p.Side * 0.12f + fall * 0.2f);
             bones[Neck].localRotation = Turn(-lean * 0.5f, 0, 0);
 
             var root = transform.rotation;
@@ -91,13 +98,14 @@ namespace Tidewall.Game
 
             // The head looks at the aim point, tipped onto the marker while it is shouldered.
             bones[Head].rotation = Quaternion.LookRotation(p.Aim - bones[Head].position, up)
-                * TurnXyz(p.Hit * 0.45f + down * 0.3f - p.Reload * 0.35f, p.Hit * 0.3f, -0.13f * p.Ready * rise + p.Hit * 0.25f);
+                * TurnXyz(p.Hit * 0.45f + down * 0.3f - p.Reload * 0.35f + drift * 0.05f * (1 - p.Ready), p.Hit * p.Side * 0.4f + drift * 0.30f * (1 - p.Ready) * (1 - p.Run), -0.13f * p.Ready * rise + p.Hit * p.Side * 0.25f + fall * 0.35f);
 
             // The marker is shouldered along the aim line, or held low across the chest.
             var chest = bones[Chest].rotation;
             var shoulder = bones[ArmR].position;
             var ready = Smooth(p.Ready) * (1 - down);
             var aim = (p.Aim - shoulder).normalized;
+            aim = (aim + root * new Vector3(drift * 0.011f, shift * 0.009f + breathe * 0.8f * p.Alive, 0)).normalized;
             var right = Vector3.Cross(up, aim).normalized;
             var hasShield = shield != null;
             var high = shoulder + aim * (0.27f - p.Recoil * 0.045f) + up * (0.035f + p.Recoil * 0.008f - (hasShield ? 0.09f : 0)) + right * (hasShield ? 0.1f : -0.075f);
@@ -133,7 +141,9 @@ namespace Tidewall.Game
                     foot = Vector3.Lerp(foot, step, p.Run);
                 }
                 Reach(s > 0 ? LegR : LegL, s > 0 ? ShinR : ShinL, thigh, shin, foot, Dir(0.35f * s, 0, 1));
-                bones[s > 0 ? FootR : FootL].rotation = root * Turn(0, (s > 0 ? -0.45f : 0.1f) * (1 - p.Run), 0);
+                // Running, the toe trails as the foot leaves the ground and lifts before it lands.
+                var swing = Mathf.Sin(p.Stride + (s > 0 ? 0 : Mathf.PI));
+                bones[s > 0 ? FootR : FootL].rotation = root * Turn((swing < 0 ? swing * 0.95f : swing * 0.35f) * p.Run, (s > 0 ? -0.45f : 0.1f) * (1 - p.Run), 0);
             }
         }
 

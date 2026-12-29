@@ -42,3 +42,13 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Checked: rule tests 35 of 35; scripted rounds in the web build, one lost and one with the boss sunk; no console errors.
 - Frame rate at 1920x1080 on a double-density screen, with another game using the Mac: 9.6 fps before `Pace.cs`, about 15 after, and 15 to 17 for `original-v1`. 60 fps has not been confirmed for this version.
 - Not checked yet: sound by ear, touch, the title screen in a tall window, the frame rate on an idle Mac.
+
+## 29 December 2026: boss balance, water, sandbags, movement
+
+- I asked for a tuned boss and more realism. Claude Code did the work in this entry.
+- Boss: measured with simulated players at four skill levels (700 rounds each), not with real people yet. It now arrives with 25 seconds left and has 24 health instead of 20. Average players meet it in 96% of rounds, up from 79%. Good players need about 14 seconds to sink it, up from 8.
+- Easier for beginners: new cover gives back 2 health, and rivals aim slower at a player with 2 health or less. Simulated first-time players still reach the boss in only 35% of rounds, up from 1%, and never sink it.
+- Runs now follow the clock on screen, so the boss always comes after the last one.
+- Look: rolling water with broken crests, sagging sandbags with a finer weave, mirrored goggles with a dark frame. Rivals sway, look about, twist and fall to the side they were hit, and feet bend when running.
+- Checked: rule tests 38 of 38, the steady aim check, one scripted round in the web build with no console errors.
+- Not checked yet: balance with real players, sound by ear, touch, frame rate on an idle Mac.

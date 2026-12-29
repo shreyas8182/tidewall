@@ -41,6 +41,7 @@ Material:
     - _Camo: 0
     - _Cull: 2
     - _Fade: 0.72
+    - _Glass: 0
     - _Grime: 0.5
     - _Metallic: 1
     - _Relief: 0

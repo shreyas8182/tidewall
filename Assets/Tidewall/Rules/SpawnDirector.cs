@@ -50,7 +50,7 @@ namespace Tidewall.Rules
             Rivals[FerrySpot] = new Rival(RivalType.Sharpshooter, FerrySpot, random, emit, true);
 
         /// <summary>Returns the spots whose shots arrived during this step. The list is reused.</summary>
-        public IReadOnlyList<int> Step(double dt, double time, bool playerExposed, bool holdFire, int most = 9, bool letAim = true)
+        public IReadOnlyList<int> Step(double dt, double time, bool playerExposed, bool holdFire, int most = 9, bool letAim = true, double aimScale = 1)
         {
             var phase = Config.Phases[PhaseIndex(time)];
             var mayAim = time < Config.Rivals.EaseIn ? 1 : Config.Rivals.MaxAiming;
@@ -79,11 +79,11 @@ namespace Tidewall.Rules
                 if (queue[i] <= 0) queue.RemoveAt(i);
             }
             var wanted = Math.Min(most, phase.Active) - present - queue.Count;
-            for (var i = 0; i < wanted; i++) Spawn(phase);
+            for (var i = 0; i < wanted; i++) Spawn(phase, aimScale);
             return fired;
         }
 
-        private void Spawn(Phase phase)
+        private void Spawn(Phase phase, double aimScale)
         {
             free.Clear();
             for (var i = 0; i < Config.Rivals.Spots; i++) if (Rivals[i] == null) free.Add(i);
@@ -92,7 +92,7 @@ namespace Tidewall.Rules
             if (free.Count > 1) free.Remove(lastSpot);
             var spot = free[random.Index(free.Count)];
             lastSpot = spot;
-            Rivals[spot] = new Rival(Pick(phase), spot, random, emit, false, phase.AimScale);
+            Rivals[spot] = new Rival(Pick(phase), spot, random, emit, false, phase.AimScale * aimScale);
         }
 
         private RivalType Pick(Phase phase)

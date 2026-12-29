@@ -108,7 +108,9 @@ namespace Tidewall.Rules
             Time += dt;
             Player.Step(dt);
 
-            var phase = SpawnDirector.PhaseIndex(Time);
+            // The clock on screen decides, not the time played, so hits bring the runs forward and the boss always comes after them.
+            var clock = Time + TimeLost;
+            var phase = SpawnDirector.PhaseIndex(clock);
             if (phase != Phase)
             {
                 Phase = phase;
@@ -144,7 +146,8 @@ namespace Tidewall.Rules
                 Director.Retreat(); // the pier clears, and one escort comes back
             }
             var fight = Boss != null && Boss.Active;
-            foreach (var spot in Director.Step(dt, Time, Player.Exposed && !holdFire, holdFire, fight ? Config.Boss.Escort : 9, !fight || !Boss.Attacking))
+            foreach (var spot in Director.Step(dt, clock, Player.Exposed && !holdFire, holdFire, fight ? Config.Boss.Escort : 9, !fight || !Boss.Attacking,
+                Player.Health <= Config.Rivals.HurtAt ? Config.Rivals.HurtScale : 1))
                 if (Struck(spot)) return;
             if (Boss != null && Boss.Step(dt))
             {

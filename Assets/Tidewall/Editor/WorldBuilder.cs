@@ -466,6 +466,27 @@ namespace Tidewall.Editor
             return mesh;
         }
 
+        /// <summary>A round sheet of water: fine near the pier so it can roll, coarse at the horizon.</summary>
+        private static Mesh Rings(string name)
+        {
+            const int around = 176;
+            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
+            var v = new List<Vector3>(); var t = new List<int>();
+            for (var r = 9f; ; r = r < 60 ? r + 0.75f + r * 0.012f : r * 1.13f)
+            {
+                r = Mathf.Min(r, 3600);
+                for (var i = 0; i <= around; i++) v.Add(new Vector3(Mathf.Sin(i * Mathf.PI * 2 / around) * r, 0, Mathf.Cos(i * Mathf.PI * 2 / around) * r));
+                if (r >= 3600) break;
+            }
+            for (var k = 0; k + around + 1 < v.Count; k++)
+                if (k % (around + 1) != around) t.AddRange(new[] { k, k + around + 1, k + 1, k + 1, k + around + 1, k + around + 2 });
+            mesh.SetVertices(v); mesh.SetTriangles(t, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            if (mesh.normals[0].y < 0) { mesh.triangles = t.AsEnumerable().Reverse().ToArray(); mesh.RecalculateNormals(); }
+            AssetDatabase.AddObjectToAsset(mesh, library);
+            return mesh;
+        }
+
         private static GameObject Surface(string name, Transform parent, Mesh mesh, Material material)
         {
             var o = Child(name, parent, typeof(MeshFilter), typeof(MeshRenderer));
@@ -478,7 +499,7 @@ namespace Tidewall.Editor
 
         private static void BuildOcean(Transform world)
         {
-            var o = Surface("Ocean", world, Flat("Ocean", 7000, 7000, 24), Save("ocean", "Tidewall/Ocean", m => m.SetTexture("_Waves", Texture("waves"))));
+            var o = Surface("Ocean", world, Rings("Ocean"), Save("ocean", "Tidewall/Ocean", m => m.SetTexture("_Waves", Texture("waves"))));
             o.transform.position = new Vector3(0, World.Water, 0);
         }
 
@@ -593,12 +614,21 @@ namespace Tidewall.Editor
                 var glass = c.lens.GetComponent<MeshFilter>().sharedMesh.bounds;
                 var eyes = soldier.Eyes - soldier.Joints[Character.Head];
                 lens.transform.localScale = new Vector3(0.86f, 1, 0.94f);
-                lens.transform.localPosition = new Vector3(0, eyes.y - glass.center.y, eyes.z + 0.052f - glass.max.z * 0.94f);
+                lens.transform.localPosition = new Vector3(0, eyes.y - glass.center.y, eyes.z + 0.060f - glass.max.z * 0.94f);
+                // Tinted mirror glass, so it picks up the sky.
+                c.lens.sharedMaterial = Save($"lens_{outfit}", "Tidewall/Lit", m =>
+                {
+                    var glow = c.lens.sharedMaterial.GetColor("_EmissionColor");
+                    m.SetColor("_EmissionColor", glow * 0.35f);
+                    m.SetColor("_Team", new Color(0.12f + glow.r * 11, 0.12f + glow.g * 11, 0.12f + glow.b * 11, 1));
+                    m.SetVector("_Shoulder", new Vector4(glass.center.x, glass.center.y, 1 / glass.extents.x, 1 / glass.extents.y));
+                    m.SetFloat("_Glass", 1); m.SetFloat("_Roughness", 0.10f); m.SetFloat("_Metallic", 0.75f);
+                });
                 var frame = Object.Instantiate(lens, c.bones[Character.Head]);
                 frame.name = "Goggle frame";
                 frame.transform.localScale = new Vector3(0.93f, 1.26f, 0.95f);
-                frame.transform.localPosition = lens.transform.localPosition + Vector3.Scale(glass.center, Vector3.one - frame.transform.localScale) + Vector3.back * 0.007f;
-                frame.GetComponentInChildren<Renderer>().sharedMaterial = Save("goggle_frame", "Tidewall/Lit", m => { m.SetFloat("_Roughness", 0.6f); m.SetColor("_Team", new Color(0.03f, 0.03f, 0.033f, 1)); });
+                frame.transform.localPosition = lens.transform.localPosition + Vector3.Scale(glass.center, Vector3.one - frame.transform.localScale) + Vector3.back * 0.016f;
+                frame.GetComponentInChildren<Renderer>().sharedMaterial = Save("goggle_frame", "Tidewall/Lit", m => { m.SetFloat("_Glass", 0.3f); m.SetFloat("_Roughness", 0.6f); m.SetColor("_Team", new Color(0.03f, 0.03f, 0.033f, 1)); });
             }
             if (outfit == "shield") c.shield = Model("Shield", c.transform).transform;
             return c;

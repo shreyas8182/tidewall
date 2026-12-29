@@ -45,13 +45,15 @@ namespace Tidewall.Rules
             public const double WipeTime = 1.2, ThrowInterval = 0.9;
             /// <summary>Running to the next wall. Nobody can be hit on the way.</summary>
             public const double MoveTime = 2.8;
+            /// <summary>Health regained by reaching the next wall.</summary>
+            public const int RunHealth = 2;
         }
 
         public static class Boss
         {
             /// <summary>It comes in when this much is left on the clock.</summary>
-            public const double At = 20;
-            public const int Health = 20, HullDamage = 1, BodyDamage = 2, HeadDamage = 4, GrenadeDamage = 5;
+            public const double At = 25;
+            public const int Health = 24, HullDamage = 1, BodyDamage = 2, HeadDamage = 3, GrenadeDamage = 4;
             public const double ArriveTime = 3, StartX = -34, MiddleX = -1.5, Weave = 4.5, WeaveRate = 0.55;
             public const double Charge = 1.5, BurstTime = 1.1, Rest = 1.7, ShotEvery = 0.09;
             public const double AngryAt = 0.4, AngryCharge = 1.1, AngryRest = 1.1;
@@ -70,6 +72,9 @@ namespace Tidewall.Rules
             public const int Spots = 3, MaxAiming = 2, HeadDamage = 2;
             /// <summary>Only one rival aims at a time until this long into the round.</summary>
             public const double EaseIn = 10;
+            /// <summary>With this little health left, rivals who come in aim this much slower, so a beginner still gets to meet the boss.</summary>
+            public const int HurtAt = 2;
+            public const double HurtScale = 1.6;
             /// <summary>A wounded rival loses this much of its aim.</summary>
             public const double Flinch = 0.5;
             public const double RiseTime = 0.38, FireTime = 0.12, DuckTime = 0.3, DownTime = 0.9;

@@ -43,6 +43,9 @@ namespace Tidewall.Editor
             // Loose planks on the deck.
             for (var i = 0; i < 9; i++)
                 Box(wood, new Vector3(R(-8, 8), 0.025f, R(2.6f, 12.5f)), new Vector3(R(0.7f, 1.7f), 0.035f, 0.15f), Quaternion.Euler(0, R(0, 180), R(-1, 1)), 0.8f);
+            // Burst and dropped bags lying about.
+            foreach (var at in new[] { new Vector3(-5.9f, 0.09f, 8.9f), new Vector3(2.3f, 0.09f, 9.6f), new Vector3(7.0f, 0.09f, 6.6f), new Vector3(-8.1f, 0.09f, 6.2f), new Vector3(-1.9f, 0.09f, 12.3f) })
+                Bag(bags, at, R(-80, 80), 0.29f);
             Make("Sandbags", parent, bags, save, look("bags"));
             Make("Timber", parent, wood, save, look("wood"));
         }
@@ -90,10 +93,11 @@ namespace Tidewall.Editor
         /// <summary>One stuffed sack: a rounded box that sags in the middle and pinches at the ends.</summary>
         private static void Bag(Shape s, Vector3 at, float turn, float half)
         {
-            const int around = 18, down = 10;
-            var size = new Vector3(half * R(0.95f, 1.05f), 0.112f * R(0.94f, 1.08f), 0.165f * R(0.95f, 1.06f));
+            const int around = 20, down = 14;
+            var size = new Vector3(half * R(0.95f, 1.05f), 0.110f * R(0.92f, 1.08f), 0.165f * R(0.95f, 1.06f));
             var pose = Quaternion.Euler(R(-4, 4), turn, R(-3, 3));
-            var tan = Color.Lerp(new Color(0.46f, 0.30f, 0.135f), new Color(0.27f, 0.21f, 0.105f), R(0, 1)) * R(0.7f, 1.1f);
+            var tan = Color.Lerp(new Color(0.50f, 0.37f, 0.21f), new Color(0.30f, 0.25f, 0.16f), R(0, 1)) * R(0.7f, 1.15f);
+            float sag = R(0.05f, 0.16f), lumps = R(5, 8);
             float Soft(float v, float power) => Mathf.Sign(v) * Mathf.Pow(Mathf.Abs(v), power);
             float phase = R(0, 6);
             var start = s.Points.Count;
@@ -102,16 +106,19 @@ namespace Tidewall.Editor
                 float a = i / (float)around * Mathf.PI * 2, b = (j / (float)down - 0.5f) * Mathf.PI;
                 // The poles sit at the two ends of the bag.
                 var d = new Vector3(Mathf.Sin(b), Mathf.Cos(b) * Mathf.Sin(a), Mathf.Cos(b) * Mathf.Cos(a));
-                var p = new Vector3(Soft(d.x, 0.62f), Soft(d.y, 0.72f), Soft(d.z, 0.66f));
-                var pinch = 1 - 0.34f * Mathf.Pow(Mathf.Abs(p.x), 5);
+                var p = new Vector3(Soft(d.x, 0.52f), Soft(d.y, 0.60f), Soft(d.z, 0.54f));
+                var pinch = 1 - 0.52f * Mathf.Pow(Mathf.Abs(p.x), 7);
                 var fold = 1 + 0.05f * Mathf.Sin(p.x * 8 + phase + p.z * 3) * Mathf.Cos(p.z * 5 + phase) + 0.05f * Mathf.Sin(p.x * 17 + phase * 2 + p.z * 6) * Mathf.Abs(p.x);
-                p = new Vector3(p.x * size.x, p.y * size.y * pinch * fold, p.z * size.z * pinch * fold);
+                // Sand settles: hollows on top, a flat underside, and a stitched seam along the front.
+                var top = p.y > 0 ? 1 - sag * (0.5f + 0.5f * Mathf.Sin(p.x * lumps + phase)) * (1 - p.x * p.x) : 0.86f;
+                var seam = 1 - 0.055f * Mathf.Exp(-Mathf.Pow((p.y + 0.12f + 0.08f * Mathf.Sin(p.x * 3 + phase)) * 13, 2));
+                p = new Vector3(p.x * size.x, p.y * size.y * pinch * fold * top, p.z * size.z * pinch * fold * seam);
                 var n = new Vector3(Soft(d.x, 1.35f) / size.x, Soft(d.y, 1.25f) / size.y, Soft(d.z, 1.3f) / size.z).normalized;
                 n = (n + new Vector3(0.16f * Mathf.Cos(p.x * 31 + phase) + 0.30f * Mathf.Abs(d.x) * Mathf.Cos(a * 7 + phase), 0.12f * Mathf.Sin(p.x * 22 + a * 3 + phase), 0)).normalized;
                 s.Points.Add(at + pose * p);
                 s.Normals.Add(pose * n);
-                s.Uv.Add(new Vector2(a / Mathf.PI * 1.5f, p.x * 4.4f));
-                s.Colors.Add(tan * Mathf.Lerp(0.28f, 1.05f, Mathf.Clamp01(p.y / size.y * 0.5f + 0.6f))); // dirt in the seams
+                s.Uv.Add(new Vector2(a / Mathf.PI * 3.1f, p.x * 9.3f));
+                s.Colors.Add(tan * Mathf.Lerp(0.28f, 1.05f, Mathf.Clamp01(p.y / size.y * 0.5f + 0.6f)) * Mathf.Lerp(0.72f, 1, Mathf.Min(1, (1 - seam) < 0.02f ? 1 : 0))); // dirt in the seams
                 if (i == around || j == down) continue;
                 var k = start + j * (around + 1) + i;
                 s.Index.AddRange(new[] { k, k + 1, k + around + 1, k + 1, k + around + 2, k + around + 1 });
