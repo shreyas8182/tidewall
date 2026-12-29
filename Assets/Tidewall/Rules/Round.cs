@@ -101,16 +101,21 @@ namespace Tidewall.Rules
 
         private void StrikeBoss(HitZone zone)
         {
-            if (zone == HitZone.Tnt && !Boss.FuseLit) HitTnt(1);
-            else HitBoss(zone == HitZone.Head ? Config.Boss.HeadDamage : zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, zone);
+            if (Boss.CaptainOut)
+            {
+                if (zone == HitZone.Tnt) HitTnt(1);
+                return;
+            }
+            if (zone == HitZone.Tnt) emit(new GameEvent { Type = EventType.TntLocked });
+            HitBoss(zone == HitZone.Head ? Config.Boss.HeadDamage : zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, zone);
         }
 
         /// <summary>A paint grenade burst next to these cover spots. It reaches rivals who are hiding too.</summary>
-        public void Explode(IEnumerable<int> spots, bool boss = false, bool tnt = false)
+        public void Explode(IEnumerable<int> spots, bool boss = false)
         {
             if (Over || Moving) return;
-            if (tnt && Boss != null && Boss.Active && !Boss.FuseLit) HitTnt(Config.Boss.TntGrenade);
-            else if (boss && Boss != null && Boss.Active) HitBoss(Config.Boss.GrenadeDamage, HitZone.Shield);
+            if (boss && Boss != null && Boss.CaptainOut) HitTnt(Config.Boss.TntHits);
+            else if (boss && Boss != null) HitBoss(Config.Boss.GrenadeDamage, HitZone.Shield);
             foreach (var spot in spots)
                 if (Director.Rivals[spot] != null && Director.Rivals[spot].State != RivalState.Down) HitRival(spot, HitZone.Body, false, true);
         }
@@ -244,12 +249,12 @@ namespace Tidewall.Rules
             var down = Boss.Damage(damage);
             emit(new GameEvent { Type = EventType.BossHit, Zone = zone, Points = points, Health = Boss.Health, Downed = down });
             if (!down) return;
-            emit(new GameEvent { Type = EventType.BossDown, Points = Scoring.Flat(Config.Score.BossDown) });
-            Sweep();
+            emit(new GameEvent { Type = EventType.CaptainDown, Points = Scoring.Flat(Config.Score.CaptainDown) });
         }
 
         private void HitTnt(int amount)
         {
+            if (!Boss.Active || Boss.FuseLit) return;
             var points = Scoring.BossHit(amount, false);
             var lit = Boss.HitTnt(amount);
             emit(new GameEvent { Type = EventType.TntHit, Points = points, Index = Boss.Tnt });
@@ -258,12 +263,7 @@ namespace Tidewall.Rules
 
         private void BlowUp()
         {
-            emit(new GameEvent { Type = EventType.BossDown, Points = Scoring.Flat(Config.Score.BossBlown), ByTnt = true });
-            Sweep();
-        }
-
-        private void Sweep()
-        {
+            emit(new GameEvent { Type = EventType.BossDown, Points = Scoring.Flat(Config.Score.BossBlown) });
             // The blast covers whoever is standing up.
             for (var spot = 0; spot < Director.Rivals.Length; spot++)
                 if (Director.Rivals[spot] != null && Director.Rivals[spot].Exposed) HitRival(spot, HitZone.Body, true);

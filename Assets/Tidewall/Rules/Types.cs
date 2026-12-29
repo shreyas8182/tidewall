@@ -30,7 +30,7 @@ namespace Tidewall.Rules
         Shot, DryFire, ReloadStart, ReloadDone, RivalSpawn, RivalAim, RivalFire, RivalHit, ShieldBlock,
         ComboReset, PlayerHit, BoatSpawn, BoatHit, FerryDrop, PhaseChange, FinalPhase, End,
         MoveStart, MoveDone, GrenadeThrow, WipeStart, WipeDone,
-        BossSpawn, BossAim, BossFire, BossHit, BossDown, TntHit, FuseLit,
+        BossSpawn, BossAim, BossFire, BossHit, CaptainDown, TntLocked, BossDown, TntHit, FuseLit,
         Mounted, Overheat, Cooled, BackupIn, BackupShot,
         OrderGiven, OrderDone, OrderMissed,
     }
@@ -57,8 +57,6 @@ namespace Tidewall.Rules
         public bool ByBarrel;
         /// <summary>RivalHit: caught by a paint grenade.</summary>
         public bool ByGrenade;
-        /// <summary>BossDown: the TNT blew the boat apart.</summary>
-        public bool ByTnt;
         /// <summary>RivalFire: the shot reached the player instead of the wall.</summary>
         public bool AtPlayer;
         /// <summary>End: the clock ran out, so the player survived.</summary>

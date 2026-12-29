@@ -27,6 +27,7 @@ namespace Tidewall.Game
         private readonly Wave[] waves = new Wave[6];
         private int nextWave;
         private Light flare;
+        private const float Dim = 0.001f;
         private readonly MeshRenderer[] glints = new MeshRenderer[5];
         private static readonly int Tint = Shader.PropertyToID("_Tint");
 
@@ -49,7 +50,7 @@ namespace Tidewall.Game
             flare.type = LightType.Point;
             flare.range = 7;
             flare.shadows = LightShadows.None;
-            flare.enabled = false;
+            flare.intensity = Dim; // never switched off: switching lights on and off swaps shaders in the middle of a fight
         }
 
         private static Texture2D RingTexture()
@@ -82,7 +83,6 @@ namespace Tidewall.Game
             flare.transform.position = at + way * 0.3f;
             flare.color = color;
             flare.intensity = 9 * size;
-            flare.enabled = true;
         }
 
         private MeshRenderer Make(string label, Mesh mesh, Material material)
@@ -160,7 +160,7 @@ namespace Tidewall.Game
             fumes.Clear();
             foreach (var g in glints) g.enabled = false;
             foreach (var w in waves) { w.Age = w.Life; w.Renderer.enabled = false; }
-            flare.enabled = false;
+            flare.intensity = Dim;
         }
 
         public void Burst(Vector3 point, Vector3 normal, Color color, int count, float speed, float size = 0.018f)
@@ -259,7 +259,7 @@ namespace Tidewall.Game
 
         public void Tick(float dt)
         {
-            if (flare.enabled && (flare.intensity *= Mathf.Exp(-dt * 30)) < 0.05f) flare.enabled = false;
+            flare.intensity = Mathf.Max(Dim, flare.intensity * Mathf.Exp(-dt * 30));
             foreach (var w in waves)
             {
                 if (w.Age >= w.Life) continue;

@@ -102,3 +102,14 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Fixed while testing: the turret hid the whole view in first person, a boss warning was dropped when another line was on air, the blast's flash washed out the screen, and the booth report never closed by itself.
 - Checked: 66 of 66 rule tests. Scripted fights in the Unity editor won both ways (captain and TNT). One full scripted round in the web build with real page key and mouse events: order cards, backup, holding to fire, grenades on the TNT, the blast and the results screen.
 - Not checked: real players. The new boss, turret and backup numbers were reasoned, not measured in simulated rounds. Nobody has listened to the new sounds yet.
+
+## 29 December 2026: smoother turret, captain first, clearer display
+
+- I played it and said the turret lagged, the overheat bar could not be seen, the TNT did not blow and I never found Overwatch. I asked for the captain to come first, then the ship. Claude Code did this work, outside Rider.
+- Lag: at a large window the picture cost about 22 ms, so the automatic resolution kept changing in the fight, and each change is a hitch. It now starts lower and never goes up mid-round. Contact shading is cheaper, the muzzle light stays on, and each turret shot shakes the view far less. The turret also fires on an even beat.
+- Measured in the editor with a scripted fight: firing costs no more than not firing. With a 120 limit, 1.2% of frames were slower than 25 ms, against 10.6% with a 60 limit.
+- Boss: beat the captain (1,000 points, 70 health), then the TNT unlocks (1,500 points, 14 turret hits or 1 grenade). A label on the ship shows what to shoot. Shooting the TNT too early says "Captain first".
+- Heat bar under the crosshair, turning red, with "TOO HOT! DUCK TO COOL".
+- Overwatch now has a dark panel with a moving sound wave.
+- Checked: 66 of 66 rule tests. In the editor, a scripted fight beat the captain and then blew up the ship. In the web build, a scripted round with real page input showed the turret, heat bar, labels, "Captain first" and Overwatch. That script sprayed without ducking, did 54% damage at 90 health and never reached the TNT, so the captain's health was cut to 70 and Overwatch stopped announcing other boats during the boss. Those last two changes were tested by the rule tests only.
+- Not checked: the new blast order in the web build, real players, and the sounds.

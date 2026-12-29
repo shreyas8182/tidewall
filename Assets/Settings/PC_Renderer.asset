@@ -77,7 +77,7 @@ MonoBehaviour:
     Intensity: 1.6
     DirectLightingStrength: 0.35
     Radius: 0.55
-    Samples: 1
-    BlurQuality: 0
+    Samples: 2
+    BlurQuality: 1
     Falloff: 100
     SampleCount: -1

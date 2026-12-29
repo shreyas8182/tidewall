@@ -1,6 +1,15 @@
-.radio { position: absolute; left: 0; right: 0; bottom: 26px; align-items: center; opacity: 0; }
-.radio-name { font-size: 15px; letter-spacing: 7px; color: rgb(94, 226, 233); margin-bottom: 1px; text-shadow: 0 1px 6px rgba(5, 16, 22, 0.95); }
-.radio-line { max-width: 600px; font-size: 28px; letter-spacing: 1.5px; white-space: normal; -unity-text-align: upper-center; color: rgb(250, 246, 236); text-shadow: 0 2px 9px rgba(3, 10, 14, 1); }
+.radio { position: absolute; left: 40px; right: 0; bottom: 22px; align-items: center; opacity: 0; }
+.radio-box { flex-direction: row; align-items: center; max-width: 620px; padding: 8px 22px 10px 16px; border-radius: 6px; border-left-width: 6px; border-left-color: rgb(60, 220, 230); background-color: rgba(4, 16, 22, 0.86); }
+.radio-wave { flex-direction: row; align-items: center; justify-content: center; width: 44px; height: 34px; margin-right: 14px; flex-shrink: 0; }
+.radio-bar { width: 5px; height: 6px; margin-left: 2px; margin-right: 2px; border-radius: 2px; background-color: rgb(60, 220, 230); }
+.radio-words { flex-shrink: 1; }
+.radio-name { font-size: 18px; letter-spacing: 5px; color: rgb(94, 226, 233); -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf"); }
+.radio-line { font-size: 29px; letter-spacing: 0.5px; white-space: normal; color: rgb(255, 252, 244); }
+.mark { position: absolute; left: -110px; top: -54px; width: 220px; align-items: center; }
+.mark-text { font-size: 22px; padding: 1px 12px 3px 12px; border-radius: 5px; color: white; background-color: rgba(4, 16, 22, 0.8); -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf"); }
+.mark-arrow { width: 0; height: 0; margin-top: 2px; border-left-width: 9px; border-right-width: 9px; border-top-width: 12px; border-left-color: rgba(0, 0, 0, 0); border-right-color: rgba(0, 0, 0, 0); border-top-color: white; }
+.mark.hot .mark-text { font-size: 28px; color: rgb(30, 14, 4); background-color: rgb(255, 190, 50); }
+.mark.hot .mark-arrow { border-top-color: rgb(255, 190, 50); }
 .order { position: absolute; right: 34px; top: 22px; width: 270px; padding: 7px 14px 10px 14px; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); opacity: 0; }
 .order-head { flex-direction: row; justify-content: space-between; }
 .order-title, .order-count { font-size: 21px; -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf"); }
@@ -9,9 +18,11 @@
 .order-fill { height: 5px; background-color: rgb(255, 201, 77); }
 .order.done .order-title { color: rgb(255, 201, 77); }
 .order.missed .order-title { color: rgb(170, 184, 190); }
-.heat { position: absolute; right: 34px; bottom: 34px; width: 220px; align-items: flex-end; }
-.heat-text { font-size: 21px; margin-bottom: 6px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.8); }
-.heat-bar { width: 220px; height: 14px; border-radius: 4px; background-color: rgba(11, 27, 34, 0.7); overflow: hidden; }
-.heat-fill { height: 14px; border-radius: 4px; }
-.tnt-bar { height: 5px; margin-top: 4px; border-radius: 2px; background-color: rgba(0, 0, 0, 0.55); overflow: hidden; }
-.tnt-fill { height: 5px; width: 100%; background-color: rgb(255, 176, 56); }
+.heat { position: absolute; left: -110px; top: 0; width: 220px; align-items: center; }
+.heat-bar { width: 200px; height: 20px; border-width: 3px; border-color: white; border-radius: 5px; background-color: rgba(4, 12, 16, 0.92); overflow: hidden; }
+.heat-fill { height: 14px; }
+.heat-text { margin-top: 3px; padding: 0 9px 2px 9px; border-radius: 4px; font-size: 19px; background-color: rgba(4, 12, 16, 0.85); -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf"); }
+.heat.warm .heat-text { color: rgb(255, 201, 61); }
+.heat.locked .heat-text { font-size: 25px; background-color: rgb(200, 34, 18); }
+.heat.locked .heat-bar { border-color: rgb(255, 90, 66); }
+.boss-fill.tnt { background-color: rgb(255, 176, 56); }

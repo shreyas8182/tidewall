@@ -12,7 +12,7 @@ namespace Tidewall.Game
 
         private enum Surface { Sky, Water, Deck, Cover, Rival, Shield, Boat }
         private struct Hit { public ShotTarget Target; public Vector3 Point, Normal; public Surface Surface; public Transform Parent; }
-        private sealed class Grenade { public Transform Body; public Vector3 From, To; public float Time; public bool Boss, Tnt; }
+        private sealed class Grenade { public Transform Body; public Vector3 From, To; public float Time; public bool Boss; }
         private const float ThrowTime = 0.85f, BlastRadius = 2.4f;
         private sealed class Actor { public Character Body; public Pose Pose; public RivalType Type; }
         private struct Drifter { public Transform Body; public float Height, Phase; public Quaternion Rest; }
@@ -42,7 +42,7 @@ namespace Tidewall.Game
         private Radio radio = new Radio();
         private int heard;
         private bool onAir;
-        private float slow, tallyWait, clangWait, allyTime, allyUp, allyRest;
+        private float slow, tallyWait, clangWait, lockedWait, allyTime, allyUp, allyRest;
         private int tally;
         private Pose friend;
         private Vector3 allyAim;
@@ -168,9 +168,10 @@ namespace Tidewall.Game
                 if (NearSegment(ray, hips, Vector3.Lerp(chest, head, 0.35f), out var at) < BodyRadius)
                     Take(at - 0.14f, ShotTarget.Rival(spot, shield != null ? HitZone.Shield : HitZone.Body), -ray.direction, Surface.Rival, body.bones[Character.Chest]);
             }
-            if (round.Boss != null && round.Boss.Active && boss.gameObject.activeSelf && boss.Cast(ray, out var zone, out var reach))
+            if (round.Boss != null && round.Boss.Active && boss.gameObject.activeSelf && boss.Cast(ray, out var zone, out var reach, round.Boss.CaptainOut))
                 Take(reach, ShotTarget.Boss(zone), -ray.direction, zone == HitZone.Shield || zone == HitZone.Tnt ? Surface.Boat : Surface.Rival, zone == HitZone.Tnt ? boss.tnt.transform : zone == HitZone.Shield ? boss.transform : boss.captain.bones[zone == HitZone.Head ? Character.Head : Character.Chest]);
-            foreach (var pair in boats)
+            // Other boats cannot take a shot meant for the gunboat.
+            if (hit.Target.Kind != TargetKind.Boss) foreach (var pair in boats)
                 if (pair.Value.Hit(ray, out var p)) Take(Vector3.Distance(ray.origin, p), ShotTarget.Boat(pair.Key), -ray.direction, Surface.Boat, pair.Value.transform);
             return hit;
         }
@@ -210,12 +211,12 @@ namespace Tidewall.Game
                 best = d;
                 to = World.Spot(stage, spot);
             }
-            bool atBoss = false, atTnt = false;
+            var atBoss = false;
+            var mark = round.Boss != null && round.Boss.CaptainOut ? boss.TntCenter : boss.captain.ChestCenter;
             if (round.Boss != null && round.Boss.Active)
             {
-                var at = rig.Project(boss.captain.ChestCenter);
+                var at = rig.Project(mark);
                 atBoss = at.z >= 0 && Mathf.Abs(at.x - Aim.x) < 0.35f && Vector2.Distance(at, Aim) < best + 0.1f;
-                atTnt = atBoss && Vector2.Distance(rig.Project(boss.TntCenter), Aim) < Vector2.Distance(at, Aim) + 0.05f;
             }
             var body = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(body.GetComponent<Collider>());
@@ -224,7 +225,7 @@ namespace Tidewall.Game
             body.GetComponent<Renderer>().sharedMaterial = effects.Paint(World.Player);
             var from = anchor + new Vector3(0.1f, 1.55f, 0);
             body.transform.position = from;
-            grenades.Add(new Grenade { Body = body.transform, From = from, To = atTnt ? boss.TntCenter : atBoss ? boss.captain.ChestCenter : new Vector3(Mathf.Clamp(to.x, -12.5f, 12.5f), 0.1f, Mathf.Min(to.z, 13.5f)), Boss = atBoss, Tnt = atTnt });
+            grenades.Add(new Grenade { Body = body.transform, From = from, To = atBoss ? mark : new Vector3(Mathf.Clamp(to.x, -12.5f, 12.5f), 0.1f, Mathf.Min(to.z, 13.5f)), Boss = atBoss });
             throwing = 1;
             sfx.Play(Sound.Throw);
             return true;
@@ -236,7 +237,7 @@ namespace Tidewall.Game
             {
                 var g = grenades[i];
                 g.Time += dt;
-                if (g.Boss && round?.Boss != null && round.Boss.Active) g.To = g.Tnt ? boss.TntCenter : boss.captain.ChestCenter;
+                if (g.Boss && round?.Boss != null && round.Boss.Active) g.To = round.Boss.CaptainOut ? boss.TntCenter : boss.captain.ChestCenter;
                 var u = Mathf.Min(1, g.Time / ThrowTime);
                 g.Body.position = Vector3.Lerp(g.From, g.To, u) + Vector3.up * (4 * 2.3f * u * (1 - u));
                 g.Body.Rotate(520 * dt, 90 * dt, 0);
@@ -249,7 +250,7 @@ namespace Tidewall.Game
                     effects.Burst(g.To, Vector3.up, World.Player, 90, 7.5f, 0.06f);
                     effects.Cloud(g.To, World.Player, 12, 1.6f, 2);
                     sfx.Play(Sound.Burst, Pan(g.To));
-                    round?.Explode(System.Array.Empty<int>(), true, g.Tnt);
+                    round?.Explode(System.Array.Empty<int>(), true);
                     continue;
                 }
                 Blast(g.To, World.Player, 1);
@@ -359,9 +360,8 @@ namespace Tidewall.Game
             {
                 var end = turret.muzzle.position;
                 turret.Fired();
-                self.Recoil = 0.45f;
-                rig.Recoil(0.45f);
-                rig.Shake(0.010f);
+                self.Recoil = 0.3f;
+                rig.Recoil(0.12f); // thirteen shots a second: anything stronger makes the aim swim
                 effects.MuzzleFlash(end, turret.muzzle.forward, new Color(1, 0.72f, 0.36f), 0.32f);
                 sfx.Play(Sound.Turret, 0, 0.55f);
                 effects.Shoot(end, hit.Point, World.Player, () => Land(hit), 0.2f, 1.7f);
@@ -390,7 +390,7 @@ namespace Tidewall.Game
                 return;
             }
             var boat = hit.Surface == Surface.Boat;
-            effects.AddSplat(hit.Point, hit.Normal, World.Player, hit.Surface == Surface.Rival ? 0.26f : boat ? 1.3f : 0.34f, hit.Parent);
+            effects.AddSplat(hit.Point, hit.Normal, World.Player, hit.Surface == Surface.Rival ? 0.26f : boat ? 0.75f : 0.34f, hit.Parent);
             effects.Burst(hit.Point, hit.Normal, World.Player, boat ? 24 : 14, boat ? 6 : 2.6f, boat ? 0.09f : 0.018f);
             sfx.Play(hit.Surface == Surface.Shield ? Sound.Clang : Sound.Splat, pan, hit.Surface == Surface.Rival ? 1 : 0.5f);
         }
@@ -436,11 +436,17 @@ namespace Tidewall.Game
                         Incoming(round, boss.captain.Muzzle, World.Paint(RivalType.Shield), e.AtPlayer, 1.7f);
                         break;
                     case EventType.BossHit: BossHit(round, e); break;
-                    case EventType.BossDown: if (e.ByTnt) BossBlown(e); else BossDown(e); break;
+                    case EventType.CaptainDown: CaptainDown(e); break;
+                    case EventType.TntLocked:
+                        if (lockedWait > 0) break;
+                        lockedWait = 3;
+                        hud.Callout("Captain first", Tone.Bad);
+                        break;
+                    case EventType.BossDown: BossBlown(e); break;
                     case EventType.TntHit:
                         tally += e.Points;
                         hud.HitMarker(e.Index == 0, false);
-                        if (clangWait <= 0) { sfx.Hit(Mathf.Min(11, (Config.Boss.TntHits - e.Index) / 3), false); clangWait = 0.09f; } // climbs as the fuse gets closer
+                        if (clangWait <= 0) { sfx.Hit(Mathf.Min(11, Config.Boss.TntHits - e.Index), false); clangWait = 0.09f; } // climbs as the fuse gets closer
                         effects.Burst(boss.TntCenter, Vector3.up, World.Hex(0xffb347), 8, 3.4f, 0.03f);
                         break;
                     case EventType.FuseLit:
@@ -523,27 +529,24 @@ namespace Tidewall.Game
             else sfx.Play(Sound.Clang, Pan(boss.transform.position), 0.35f);
         }
 
-        /// <summary>The captain is beaten: fires run along the deck, then the magazine goes and she settles.</summary>
-        private void BossDown(GameEvent e)
+        /// <summary>The captain is beaten: the bridge catches fire and the boat drifts, with its TNT still on deck.</summary>
+        private void CaptainDown(GameEvent e)
         {
-            var p = boss.transform.position + Vector3.up * 2;
             effects.Glint(4, default, 0, rig.transform, time);
-            hud.Popup(rig.Project(p + Vector3.up * 2), e.Points, "BOSS");
+            hud.Popup(rig.Project(boss.captain.HeadCenter + Vector3.up), e.Points, "CAPTAIN OUT");
+            hud.Callout("Now shoot the TNT!", Tone.Gold);
             sfx.Play(Sound.Gold);
-            var spots = new[] { new Vector3(-5.6f, 2.2f, -0.6f), new Vector3(2.8f, 1.9f, -0.7f), new Vector3(-2.4f, 3.4f, -0.4f), new Vector3(4.6f, 2.1f, -0.3f), new Vector3(-0.4f, 2.4f, -0.6f) };
+            var spots = new[] { new Vector3(-5.6f, 2.2f, -0.6f), new Vector3(-3.2f, 3.4f, -0.4f) };
             for (var i = 0; i < spots.Length; i++)
             {
                 var at = spots[i];
-                var last = i == spots.Length - 1;
-                Later(i * 0.24f, () =>
+                Later(i * 0.3f, () =>
                 {
                     var hit = boss.transform.TransformPoint(at);
-                    effects.Fireball(hit, last ? 2.1f : 0.95f);
-                    effects.Burst(hit, Vector3.up, World.Hex(0xffc35a), last ? 80 : 26, last ? 13 : 8, 0.045f);
-                    effects.Burst(hit, Vector3.up, World.Paint(RivalType.Shield), last ? 90 : 20, last ? 12 : 7, 0.12f);
-                    if (last) effects.Ring(new Vector3(hit.x, World.Water + 0.15f, hit.z), Vector3.up, new Color(1.6f, 1.2f, 0.8f), 34, 0.9f);
-                    rig.Quake(last ? 0.24f : 0.11f);
-                    sfx.Play(last ? Sound.Blast : Sound.Explosion, Pan(hit), last ? 0.9f : 0.6f);
+                    effects.Fireball(hit, 0.95f);
+                    effects.Burst(hit, Vector3.up, World.Hex(0xffc35a), 26, 8, 0.045f);
+                    rig.Quake(0.09f);
+                    sfx.Play(Sound.Explosion, Pan(hit), 0.6f);
                 });
             }
         }
@@ -681,7 +684,11 @@ namespace Tidewall.Game
                 overlay.Say(null);
                 sfx.Play(Sound.RadioOff, 0, 0.4f);
             }
-            overlay.Tick(round, dt);
+            var b = round.Boss;
+            var show = b != null && b.Active && !b.FuseLit && b.Age > 1.2 && !round.Over;
+            var over = show ? rig.Project(b.CaptainOut ? boss.TntCenter + Vector3.up * 0.55f : boss.captain.HeadCenter + Vector3.up * 0.45f) : default;
+            overlay.Mark(show && over.z >= 0 ? b.CaptainOut ? "SHOOT THE TNT" : "CAPTAIN" : null, hud.OnPanel(over), show && b.CaptainOut, time);
+            overlay.Tick(round, hud.OnPanel(Aim), dt);
         }
 
         /// <summary>Wreckage burning on the pier, more of it at each new wall.</summary>
@@ -729,10 +736,10 @@ namespace Tidewall.Game
                 if (Random.value < dt * 30) effects.Fire(boss.FuseEnd, Vector3.up, 0.5f, 0.15f);
             }
             boss.Tick(dt, b, rig.Blend > 0.5f ? player.HeadCenter : rig.transform.position, time);
-            hud.BossBar((float)b.Health / Config.Boss.Health, b.Active, (float)b.Tnt / Config.Boss.TntHits);
+            hud.BossBar(b.CaptainOut ? (float)b.Tnt / Config.Boss.TntHits : (float)b.Health / Config.Boss.Health, b.Active, b.CaptainOut);
             if (tally > 0 && tallyWait <= 0)
             {
-                hud.Popup(rig.Project(boss.captain.HeadCenter + new Vector3(Random.Range(-0.5f, 0.5f), 0.6f, 0)), tally, "");
+                hud.Popup(rig.Project((b.CaptainOut ? boss.TntCenter + Vector3.up * 0.8f : boss.captain.HeadCenter) + new Vector3(Random.Range(-0.5f, 0.5f), 0.6f, 0)), tally, "");
                 tally = 0;
                 tallyWait = 0.4f;
             }
@@ -829,6 +836,7 @@ namespace Tidewall.Game
             time += dt;
             tallyWait -= dt;
             clangWait -= dt;
+            lockedWait -= dt;
             // Slow motion is timed by the clock on the wall, so it cannot stretch itself.
             slow = Mathf.Max(0, slow - Time.unscaledDeltaTime);
             Pace = slow <= 0 ? 1 : Mathf.Lerp(1, 0.28f, Ease(slow / 0.5f));
@@ -938,7 +946,7 @@ namespace Tidewall.Game
 
         private void TickPlayer(float dt, Round round, float peek)
         {
-            aimPoint = Vector3.Lerp(aimPoint, rig.Aim(Aim).GetPoint(14), World.Damp(28, dt));
+            aimPoint = Vector3.Lerp(aimPoint, rig.Aim(Aim).GetPoint(14), World.Damp(round != null && round.Player.Mounted ? 70 : 28, dt));
             self.Time = time;
             self.Rise = peek;
             self.Ready = Mathf.Max(0, peek * 1.15f - 0.15f);

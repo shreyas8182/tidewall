@@ -564,7 +564,7 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
-        public void BossTakesMoreFromTheCaptainAndPaysWhenItSinks()
+        public void BossTakesMoreFromTheCaptainAndPaysWhenTheyAreBeaten()
         {
             var round = AtBoss(4);
             StandUp(round);
@@ -577,20 +577,34 @@ namespace Tidewall.Rules.Tests
             Assert.That(left, Is.EqualTo(Config.Boss.Health - Config.Boss.HullDamage - Config.Boss.BodyDamage - Config.Boss.HeadDamage));
             round.Explode(new int[0], true);
             Assert.That(round.Boss.Health, Is.EqualTo(left - Config.Boss.GrenadeDamage));
-            while (round.Boss.Health > Config.Boss.HeadDamage) { round.Player.Heat = 0; Fire(round, ShotTarget.Boss(HitZone.Head)); }
-            var before = round.Scoring.Score;
-            Fire(round, ShotTarget.Boss(HitZone.Head));
-            Assert.That(round.Boss.Active, Is.False);
-            Assert.That(round.Scoring.Score - before, Is.GreaterThanOrEqualTo(1500));
+            BeatCaptain(round);
+            Assert.That(round.Boss.CaptainOut && round.Boss.Active && !round.Boss.Blown, Is.True, "the boat drifts until the TNT goes");
+            Assert.That(round.Drain().Count(e => e.Type == EventType.CaptainDown && e.Points == Config.Score.CaptainDown), Is.EqualTo(1));
             var score = round.Scoring.Score;
             Fire(round, ShotTarget.Boss(HitZone.Head));
-            Assert.That(round.Scoring.Score, Is.EqualTo(score), "a sunk boss cannot be hit");
+            Assert.That(round.Scoring.Score, Is.EqualTo(score), "a beaten captain cannot be hit");
+            round.Player.SetPeek(false);
+            Assert.That(Run(round, 6).Any(e => e.Type == EventType.BossFire || e.Type == EventType.BossAim), Is.False, "nobody is left to fire");
+        }
+
+        private static void BeatCaptain(Round round) { while (!round.Boss.CaptainOut) round.Explode(new int[0], true); }
+
+        [Test]
+        public void TheTntIsLockedUntilTheCaptainIsBeaten()
+        {
+            var round = AtBoss(4);
+            StandUp(round);
+            for (var i = 0; i < 3; i++) Fire(round, ShotTarget.Boss(HitZone.Tnt));
+            Assert.That(round.Boss.Tnt, Is.EqualTo(Config.Boss.TntHits));
+            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health - 3 * Config.Boss.HullDamage), "it still counts as a hit on the boat");
+            Assert.That(round.Drain().Count(e => e.Type == EventType.TntLocked), Is.EqualTo(3));
         }
 
         [Test]
         public void TntBlowsTheBoatApartAfterAFuse()
         {
             var round = AtBoss(4);
+            BeatCaptain(round);
             StandUp(round);
             for (var i = 0; i < Config.Boss.TntHits; i++)
             {
@@ -598,14 +612,11 @@ namespace Tidewall.Rules.Tests
                 round.Player.Heat = 0;
                 Fire(round, ShotTarget.Boss(HitZone.Tnt));
             }
-            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health), "the TNT has its own count");
             Assert.That(round.Boss.FuseLit, Is.True);
             Assert.That(round.Drain().Count(e => e.Type == EventType.FuseLit), Is.EqualTo(1));
             round.Player.SetPeek(false);
             var before = round.Scoring.Score;
-            var events = Run(round, Config.Boss.FuseTime + 0.1);
-            Assert.That(events.Count(e => e.Type == EventType.BossDown && e.ByTnt), Is.EqualTo(1));
-            Assert.That(events.Any(e => e.Type == EventType.BossFire), Is.False, "no more shooting once it is lit");
+            Assert.That(Run(round, Config.Boss.FuseTime + 0.1).Count(e => e.Type == EventType.BossDown), Is.EqualTo(1));
             Assert.That(round.Boss.Blown, Is.True);
             Assert.That(round.Boss.Active, Is.False);
             Assert.That(round.Scoring.Score - before, Is.GreaterThanOrEqualTo(Config.Score.BossBlown));
@@ -613,35 +624,25 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
-        public void GrenadesCountForMoreOnTheTnt()
+        public void OneGrenadeLightsTheTnt()
         {
             var round = AtBoss(4);
-            round.Explode(new int[0], true, true);
-            Assert.That(round.Boss.Tnt, Is.EqualTo(Config.Boss.TntHits - Config.Boss.TntGrenade));
-            Assert.That(round.Boss.Health, Is.EqualTo(Config.Boss.Health));
-            round.Explode(new int[0], true, true);
+            BeatCaptain(round);
+            Assert.That(round.Boss.FuseLit, Is.False);
+            round.Explode(new int[0], true);
             Assert.That(round.Boss.FuseLit, Is.True);
-        }
-
-        [Test]
-        public void BeatingTheCaptainStillPaysMoreThanTheTnt()
-        {
-            Assert.That(Config.Score.BossDown, Is.GreaterThan(Config.Score.BossBlown));
-            var round = AtBoss(4);
-            while (round.Boss.Active) round.Explode(new int[0], true);
-            Assert.That(round.Boss.Blown, Is.False);
         }
 
         [Test]
         public void AFuseLitAsTimeRunsOutStillCounts()
         {
             var round = AtBoss(4);
+            BeatCaptain(round);
             while (round.TimeLeft > 0.3) round.Step(Dt);
             round.Drain();
-            round.Explode(new int[0], true, true);
-            round.Explode(new int[0], true, true);
+            round.Explode(new int[0], true);
             var events = Run(round, 0.5);
-            Assert.That(events.Count(e => e.Type == EventType.BossDown && e.ByTnt), Is.EqualTo(1));
+            Assert.That(events.Count(e => e.Type == EventType.BossDown), Is.EqualTo(1));
             Assert.That(round.Over && round.Survived, Is.True);
         }
 
@@ -740,7 +741,7 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
-        public void SteadyTurretFireOnTheCaptainSinksTheBossInTime()
+        public void SteadyTurretFireBeatsTheCaptainThenBlowsTheShipInTime()
         {
             var round = AtBoss(4);
             var from = round.Time;
@@ -749,10 +750,10 @@ namespace Tidewall.Rules.Tests
                 round.Player.Health = 5;
                 Array.Clear(round.Director.Rivals, 0, 4);
                 round.Player.SetPeek(!round.Boss.Attacking && !round.Player.Overheated);
-                round.Shoot(() => ShotTarget.Boss(HitZone.Body));
+                round.Shoot(() => ShotTarget.Boss(round.Boss.CaptainOut ? HitZone.Tnt : HitZone.Body));
                 round.Step(Dt);
             }
-            Assert.That(round.Boss.Active, Is.False);
+            Assert.That(round.Boss.Blown, Is.True);
             Assert.That(round.Time - from, Is.InRange(2.5, 14));
         }
 

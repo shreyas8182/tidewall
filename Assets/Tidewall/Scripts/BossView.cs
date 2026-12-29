@@ -21,7 +21,7 @@ namespace Tidewall.Game
         public Wreck wreck;
 
         private Pose pose;
-        private float speed, sink;
+        private float speed;
         private bool blown;
         private Vector3 seat, thrown;
         private Quaternion facing;
@@ -32,7 +32,7 @@ namespace Tidewall.Game
         public void Begin(Vector3 aim)
         {
             pose = new Pose { Rise = 1, Ready = 1, Aim = aim, Alive = 0.6f, Side = 1 };
-            speed = sink = 0;
+            speed = 0;
             if (blown)
             {
                 blown = false;
@@ -80,13 +80,10 @@ namespace Tidewall.Game
         {
             if (blown) return;
             boat.Sail((float)boss.X, Distance, 1, time, pose.Hit > 0 ? 1 - pose.Hit : -1);
-            if (!boss.Active)
+            if (boss.CaptainOut)
             {
-                // Settles by the stern, rolling away from the pier.
-                sink += dt;
-                transform.position += Vector3.down * Mathf.Min(6, sink * sink * 0.16f);
-                transform.rotation *= Quaternion.Euler(Mathf.Min(24, sink * 6), 0, Mathf.Min(16, sink * 4.5f));
-                pose.Down = Mathf.Min(1, sink * 1.6f);
+                pose.Down = Mathf.Min(1, pose.Down + dt * 1.6f);
+                pose.Ready = 1 - pose.Down;
             }
             pose.Time += dt;
             pose.Aim = Vector3.Lerp(pose.Aim, aim, World.Damp(7, dt));
@@ -98,13 +95,21 @@ namespace Tidewall.Game
             captain.SetLensGlow((float)boss.Charge * 1.6f);
         }
 
-        /// <summary>What a shot at the boat would hit, and how far away it is. Shield means the armour, Tnt the crate on deck.</summary>
-        public bool Cast(Ray ray, out HitZone zone, out float distance)
+        /// <summary>What a shot at the boat would hit, and how far away it is. Shield means the armour, Tnt the crate on deck.
+        /// With the captain out the TNT is the only thing left to hit, so it gets a bigger box and comes first.</summary>
+        public bool Cast(Ray ray, out HitZone zone, out float distance, bool tntLive = false)
         {
             zone = HitZone.Shield;
             distance = float.MaxValue;
             if (blown) return false;
             var local = new Ray(transform.InverseTransformPoint(ray.origin), transform.InverseTransformDirection(ray.direction));
+            if (tntLive)
+            {
+                var wide = tntBox;
+                wide.Expand(0.7f);
+                if (wide.IntersectRay(local, out distance) && distance > 0) { zone = HitZone.Tnt; return true; }
+                distance = float.MaxValue;
+            }
             foreach (var box in armour) if (box.IntersectRay(local, out var d) && d > 0 && d < distance) distance = d;
             if (tntBox.IntersectRay(local, out var crate) && crate > 0 && crate < distance) { distance = crate; zone = HitZone.Tnt; }
             Vector3 head = captain.HeadCenter, hips = captain.bones[Character.Hips].position, chest = captain.ChestCenter;

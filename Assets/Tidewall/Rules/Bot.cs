@@ -59,7 +59,7 @@ namespace Tidewall.Rules
             }
             var boat = round.Boats.Active.Find(b => b.Hit == null && Math.Abs(b.X) < 24 && !(b.Type == BoatType.Ferry && b.Dropped));
             if (boat != null && (best < 0 || boat.Type != BoatType.Gold)) return ShotTarget.Boat(boat.Id);
-            if (best < 0 && round.Boss != null && round.Boss.Active && round.Boss.State != BossState.Arriving) return ShotTarget.Boss(round.Boss.Age > 8 && !round.Boss.FuseLit ? HitZone.Tnt : HitZone.Body);
+            if (best < 0 && round.Boss != null && round.Boss.Active && !round.Boss.FuseLit && round.Boss.State != BossState.Arriving) return ShotTarget.Boss(round.Boss.CaptainOut ? HitZone.Tnt : HitZone.Body);
             return best >= 0 ? ShotTarget.Rival(best, HitZone.Head) : ShotTarget.None;
         }
     }

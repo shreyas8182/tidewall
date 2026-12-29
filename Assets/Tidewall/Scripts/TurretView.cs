@@ -18,7 +18,7 @@ namespace Tidewall.Game
             aside = Mathf.MoveTowards(aside, manned ? 0 : 1, dt / 0.45f);
             transform.position = World.Base[2] + World.Turret + Vector3.left * (0.95f * Mathf.SmoothStep(0, 1, aside));
             var goal = manned ? Quaternion.LookRotation(aim - yoke.position) : Quaternion.Euler(14, -12, 0);
-            turn = Quaternion.Slerp(turn, goal, World.Damp(manned ? 22 : 4, dt));
+            turn = Quaternion.Slerp(turn, goal, World.Damp(manned ? 45 : 4, dt));
             kick = Mathf.Max(0, kick - dt * 16);
             yoke.rotation = turn * Quaternion.Euler(-0.5f * kick, 0, 0);
             yoke.localPosition = turn * Vector3.back * (0.022f * kick);

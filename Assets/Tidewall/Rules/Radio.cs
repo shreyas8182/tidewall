@@ -24,7 +24,7 @@ namespace Tidewall.Rules
         private int weight, pendingWeight;
         private string pending;
         private double pendingUntil;
-        private bool tnt, late;
+        private bool late;
 
         public static double HoldFor(string line) => 1.3 + line.Length * 0.042;
 
@@ -81,22 +81,24 @@ namespace Tidewall.Rules
                     break;
                 case EventType.OrderDone: Say("done" + now, "Order complete. Nice shooting.", Threat); break;
                 case EventType.BoatSpawn:
+                    if (round.Boss != null && round.Boss.Active) break; // one ship at a time
                     if (e.Boat == BoatType.Gold) Say("gold", "Gold speedboat crossing. 500 if you hit it.", Threat, 20);
                     else if (e.Boat == BoatType.Barge) Say("barge", "Paint barge. Shoot the barrel while they are standing.", Threat, 20);
                     else Say("ferry", "Ferry coming in. Hit its flag, or it drops a sharpshooter.", Threat);
                     break;
                 case EventType.FerryDrop: Say("drop", "One got off the ferry. End of the pier.", Threat); break;
-                case EventType.BossSpawn: Say("boss", "Gunboat! Get on the turret and hold the trigger.", Order + 1, 1000, true); break;
+                case EventType.BossSpawn: Say("boss", "Gunboat! Get on the turret. Take out the captain first.", Order + 1, 1000, true); break;
                 case EventType.BossAim: Say("spin", "Its gun is spinning up. Get down!", Order, 8); break;
                 case EventType.Overheat: Say("hot", "Turret is too hot. Duck and let it cool.", Threat, 8); break;
-                case EventType.TntHit: tnt = true; break;
+                case EventType.TntLocked: Say("locked", "Captain first. Then the TNT.", Threat, 6); break;
+                case EventType.CaptainDown: Say("captain", "Captain is out! Now hit the TNT and blow that ship!", Order + 1); break;
                 case EventType.FuseLit: Say("fuse", "Fuse is lit. Heads down!", Order); break;
-                case EventType.BossDown: Say("sunk", e.ByTnt ? "Direct hit! She is coming apart!" : "Captain is out. She is going down.", Order + 1); break;
+                case EventType.BossDown: Say("sunk", "Direct hit! She is coming apart!", Order + 2); break;
                 case EventType.FinalPhase: late = true; Say("late", "Ten seconds. Hold that wall.", Threat); break;
                 case EventType.GrenadeThrow: lastThrow = now; break;
                 case EventType.End:
                     pending = null;
-                    Say("end", e.Survived ? "The pier is ours. Good work." : "You are out. Regroup and go again.", Order + 2);
+                    Say("end", e.Survived ? "The pier is ours. Good work." : "You are out. Regroup and go again.", Order + 3);
                     break;
             }
         }
@@ -116,7 +118,7 @@ namespace Tidewall.Rules
                 pending = null;
             }
             if (round.Over || round.Moving) { ducked = 0; return; }
-            Say("hello", "Overwatch here. I can see the whole pier. Stay low and pick your shots.", Tip);
+            Say("hello", "This is Overwatch. I am your eyes. Watch here for my calls.", Threat);
             var player = round.Player;
             ducked = player.IsDucked ? ducked + dt : 0;
             if (Line != null || quiet > 0 || pending != null || late) return;
@@ -124,8 +126,11 @@ namespace Tidewall.Rules
             var boss = round.Boss;
             if (boss != null && boss.Active)
             {
-                if (boss.Age > 6 && !tnt) Say("tnt", "See the TNT on her deck? Hit that and the whole boat goes.", Tip);
-                else if (ducked > 2.2 && !boss.Attacking && !player.Overheated) Say("now", "Gun is quiet. Up you get, light them up!", Tip, 7);
+                if (boss.FuseLit) return;
+                if (boss.CaptainOut) Say("tnt", "The TNT on her deck. Hold fire on it, or press G for a grenade.", Tip, 6);
+                else if (boss.Age > 6) Say("aim", "Aim for the captain, behind the big gun.", Tip, 9);
+                if (Line != null) return;
+                if (ducked > 2.2 && !boss.CaptainOut && !boss.Attacking && !player.Overheated) Say("now", "Gun is quiet. Up you get, light them up!", Tip, 7);
                 return;
             }
             int behind = 0, aiming = 0;

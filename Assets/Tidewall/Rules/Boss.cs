@@ -2,9 +2,10 @@ using System;
 
 namespace Tidewall.Rules
 {
-    public enum BossState { Arriving, Waiting, Charging, Burst, Down }
+    public enum BossState { Arriving, Waiting, Charging, Burst, Adrift, Down }
 
-    /// <summary>The gunboat that comes in for the last stretch. Its captain works a rotary paint gun: warning, burst, pause.</summary>
+    /// <summary>The gunboat that comes in for the last stretch. Its captain works a rotary paint gun: warning, burst, pause.
+    /// Beat the captain first. Then it drifts, and the TNT on its deck can be set off.</summary>
     public sealed class Boss
     {
         public BossState State { get; private set; } = BossState.Arriving;
@@ -15,7 +16,9 @@ namespace Tidewall.Rules
         public int Health { get; private set; } = Config.Boss.Health;
         /// <summary>Sideways place on the water.</summary>
         public double X { get; private set; } = Config.Boss.StartX;
-        /// <summary>How long it took to sink, or 0.</summary>
+        /// <summary>How long it took to beat the captain, or 0.</summary>
+        public double CaptainAfter { get; private set; }
+        /// <summary>How long it took to blow up, or 0.</summary>
         public double DownAfter { get; private set; }
 
         /// <summary>Hits left before the TNT's fuse is lit.</summary>
@@ -23,9 +26,11 @@ namespace Tidewall.Rules
         /// <summary>Seconds until the TNT goes off, once lit.</summary>
         public double Fuse { get; private set; }
         public bool FuseLit => Active && Tnt == 0;
-        /// <summary>True once the TNT has blown it apart, rather than its captain being beaten.</summary>
+        /// <summary>True once the TNT has blown it apart.</summary>
         public bool Blown { get; private set; }
 
+        /// <summary>The captain is beaten, so the TNT can be hit.</summary>
+        public bool CaptainOut => State == BossState.Adrift || State == BossState.Down;
         public bool Active => State != BossState.Down;
         /// <summary>Below this much health it attacks faster.</summary>
         public bool Angry => Health <= Config.Boss.Health * Config.Boss.AngryAt;
@@ -82,25 +87,24 @@ namespace Tidewall.Rules
             return false;
         }
 
-        /// <summary>Returns true if this hit sank it.</summary>
+        /// <summary>Returns true if this hit beat the captain.</summary>
         public bool Damage(int amount)
         {
-            if (!Active) return false;
+            if (CaptainOut) return false;
             Health = Math.Max(0, Health - amount);
             if (Health > 0) return false;
-            DownAfter = Age;
-            Go(BossState.Down);
+            CaptainAfter = Age;
+            Go(BossState.Adrift);
             return true;
         }
 
         /// <summary>Returns true if this hit lit the fuse.</summary>
         public bool HitTnt(int amount)
         {
-            if (!Active || Tnt == 0) return false;
+            if (State != BossState.Adrift || Tnt == 0) return false;
             Tnt = Math.Max(0, Tnt - amount);
             if (Tnt > 0) return false;
             Fuse = Config.Boss.FuseTime;
-            Go(BossState.Waiting);
             return true;
         }
 
@@ -109,7 +113,6 @@ namespace Tidewall.Rules
         {
             if (!Active) return;
             Blown = true;
-            Health = 0;
             DownAfter = Age;
             Go(BossState.Down);
         }

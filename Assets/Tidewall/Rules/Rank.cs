@@ -19,7 +19,7 @@ namespace Tidewall.Rules
                 + 15 * Share(s.Hits == 0 ? 0 : (double)s.Headshots / s.Hits, 0.45)
                 + 20 * (s.Reactions == 0 ? 0 : Share(1.7 - s.AverageReaction, 1))
                 + 20 * Share(r.Player.Health, Config.Player.Health)
-                + 15 * (r.Boss == null ? 0 : 1 - (double)r.Boss.Health / Config.Boss.Health);
+                + (r.Boss == null ? 0 : 10 * (1 - (double)r.Boss.Health / Config.Boss.Health) + (r.Boss.Blown ? 5 : 0));
             return grade >= 85 ? new Rank("S", "Tidewall legend", grade) : grade >= 68 ? new Rank("A", "Ace", grade)
                 : grade >= 50 ? new Rank("B", "Marksman", grade) : grade >= 30 ? new Rank("C", "Deckhand", grade) : new Rank("D", "Recruit", grade);
         }

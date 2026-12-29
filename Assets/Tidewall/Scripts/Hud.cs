@@ -18,7 +18,8 @@ namespace Tidewall.Game
         private readonly VisualElement root, round, screen, cross, visor, comboFill, combo, ammoBox;
         private readonly VisualElement[] pips = new VisualElement[Config.Player.Health], shots = new VisualElement[Config.Player.Ammo];
         private readonly Label score, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count, penalty;
-        private readonly VisualElement alert, bossBox, bossFill, tntFill;
+        private readonly VisualElement alert, bossBox, bossFill;
+        private readonly Label bossStep;
         private readonly List<Pop> pops = new List<Pop>();
         private readonly List<Blot> blots = new List<Blot>();
         private float shownScore, alertLeft, calloutAge = 9, markerAge = 9, countAge = 9, gap, ring;
@@ -72,9 +73,8 @@ namespace Tidewall.Game
             bossBox = Add(middle, "boss");
             var name = Add(bossBox, "boss-head");
             Text(name, "IRON TIDE", "boss-name");
-            Text(name, "Final boss", "boss-kind");
+            bossStep = Text(name, "", "boss-kind");
             bossFill = Add(Add(bossBox, "boss-bar"), "boss-fill");
-            tntFill = Add(Add(bossBox, "tnt-bar"), "tnt-fill");
             bossBox.style.display = DisplayStyle.None;
             alert = Add(middle, "alert");
             alertTitle = Text(alert, "", "alert-title");
@@ -144,12 +144,14 @@ namespace Tidewall.Game
             fills[spot].style.backgroundColor = health > 0.6f ? World.Hex(0x6fe06a) : World.Hex(0xffb038);
         }
 
-        public void BossBar(float health, bool on, float tnt = 0)
+        /// <summary>First the captain's health, then what is left of the TNT.</summary>
+        public void BossBar(float left, bool on, bool tnt = false)
         {
             callout.parent.style.top = Length.Percent(on ? 29 : 23); // clear of the boss bar and the boat notice
             bossBox.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
-            bossFill.style.width = Length.Percent(health * 100);
-            tntFill.style.width = Length.Percent(tnt * 100);
+            bossFill.style.width = Length.Percent(left * 100);
+            bossFill.EnableInClassList("tnt", tnt);
+            bossStep.text = tnt ? "2 of 2: shoot the TNT" : "1 of 2: beat the captain";
         }
 
         /// <summary>Tints the whole screen for a moment, for a burst close by.</summary>
@@ -228,7 +230,7 @@ namespace Tidewall.Game
             }
         }
 
-        private Vector2 OnPanel(Vector2 at) => new Vector2((at.x + 1) / 2 * root.resolvedStyle.width, (1 - at.y) / 2 * root.resolvedStyle.height);
+        public Vector2 OnPanel(Vector2 at) => new Vector2((at.x + 1) / 2 * root.resolvedStyle.width, (1 - at.y) / 2 * root.resolvedStyle.height);
 
         public void Tick(Round r, Vector2 aim, float dt)
         {
@@ -425,7 +427,7 @@ namespace Tidewall.Game
             Text(boats, "<color=#ffd257>Gold boat</color>  500 points", "body");
             Text(boats, "<color=#ff7db6>Paint barge</color>  shoot the barrel to splat every exposed rival", "body");
             Text(boats, "<color=#ff8d7a>Ferry</color>  hit its flag to stop a Sharpshooter", "body");
-            Text(boats, "<color=#ff6a52>Final boss</color>  a gunboat comes in at the end, and you get a turret. Hold the click to fire, duck when its gun spins up, and hit the captain or the TNT", "body");
+            Text(boats, "<color=#ff6a52>Final boss</color>  a gunboat comes in at the end, and you get a turret. Hold the click to fire, duck when its gun spins up. Beat the captain first, then shoot the TNT to blow up the ship", "body");
             Press(card, "Start", true, start);
             return Add(Add(card, "wait"), "wait-fill");
         }
@@ -450,8 +452,8 @@ namespace Tidewall.Game
                 ("Best score", Points(report.BestScore)),
                 ("Average accuracy", $"{Math.Round(report.AverageAccuracy * 100)}%"),
                 ("Met the boss", report.RoundsMetBoss.ToString()),
-                ("Boss wins, captain", report.BossWinsCaptain.ToString()),
-                ("Boss wins, TNT", report.BossWinsTnt.ToString()),
+                ("Captain out, ship left", report.BossWinsCaptain.ToString()),
+                ("Ship blown up", report.BossWinsTnt.ToString()),
             })
             {
                 var row = Add(card, "stat");
@@ -506,7 +508,7 @@ namespace Tidewall.Game
                 ("Reaction time", s.Reactions == 0 ? "No hits to time" : $"{Seconds(s.AverageReaction)} average, {Seconds(s.BestReaction)} best"),
                 ("Rivals out", s.RivalsOut.ToString()), ("Best combo", $"{s.BestStreak} in a row"),
                 ("Hits taken", taken == 0 ? "None" : $"{taken}, cost {r.TimeLost:0} seconds"),
-                ("Final boss", r.Boss == null ? "Not reached" : r.Boss.Active ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"{(r.Boss.Blown ? "Blown up" : "Sunk")} in {r.Boss.DownAfter.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s"),
+                ("Final boss", r.Boss == null ? "Not reached" : !r.Boss.CaptainOut ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"{(r.Boss.Blown ? "Blown up" : "Captain out")} in {(r.Boss.Blown ? r.Boss.DownAfter : r.Boss.CaptainAfter).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s"),
                 ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it"),
             })
             {

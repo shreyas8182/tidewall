@@ -154,6 +154,7 @@ namespace Tidewall.Game
 
         private void Update()
         {
+            Tidewall.Game.Pace.Busy = state == State.Play || state == State.Count || state == State.Ending;
             var dt = Mathf.Min(Time.deltaTime, MaxFrame) * (paused ? 1 : view.Pace);
             Keys();
             if (paused)
@@ -224,7 +225,7 @@ namespace Tidewall.Game
             var events = round.Drain();
             view.Handle(round, events);
             if (!round.Over) return;
-            scores.AddRound(round.Scoring.Score, round.Scoring.Accuracy, round.Boss != null, round.Boss != null && !round.Boss.Active, round.Boss != null && round.Boss.Blown);
+            scores.AddRound(round.Scoring.Score, round.Scoring.Accuracy, round.Boss != null, round.Boss != null && round.Boss.CaptainOut, round.Boss != null && round.Boss.Blown);
             state = State.Ending;
             left = 1.7f;
             round.Player.SetPeek(false);

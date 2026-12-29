@@ -25,7 +25,7 @@ Built for the Cloud9 x JetBrains Sky's the Limit Hackathon 2026, Category 3: Eve
 - Overwatch talks you through it in subtitles: threats, tips, and short orders that pay a bonus.
 - At 30 and 60 seconds your soldier sprints, rolls and slides to new cover. Nobody can hit you on the way.
 - At the last wall a teammate joins you and goes for the purple sharpshooters.
-- With 25 seconds left the Iron Tide arrives and you get a turret. It never runs dry, but it overheats. Beat the captain for 1,500 points, or light the TNT on deck for 1,000: 40 turret hits or 2 grenades.
+- With 25 seconds left the Iron Tide arrives and you get a turret. It never runs dry, but it overheats. Beat the captain first for 1,000 points. Then set off the TNT on deck for 1,500: 14 turret hits or 1 grenade.
 - Beat the top score of the day and you are today's champion.
 
 ## Run it

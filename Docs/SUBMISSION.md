@@ -14,7 +14,7 @@ Category 3: Event Mini Game. Deadline: 12 January 2027, 11:00 am Pacific. Aim fo
 
 - **A story in 90 seconds.** You roll to new cover at 30 and 60 seconds. With 25 seconds left, the Iron Tide gunboat arrives.
 - **A voice in your ear.** Overwatch calls out threats, gives tips and sets short bonus orders, all in subtitles, so it works in a loud hall.
-- **Two ways to win the boss fight.** From a turret, beat the captain for more points, or shoot the TNT on deck and blow the ship apart.
+- **A boss fight in two steps.** From a turret, beat the captain. Then shoot the TNT on deck and blow the ship apart.
 - **A reason to come back.** There is an all-time top ten and a champion for each day.
 - **Something to compare.** Results show rank, reaction time, accuracy, headshots and best combo.
 - **It attracts a crowd.** The title screen plays the game by itself.
@@ -27,7 +27,7 @@ Category 3: Event Mini Game. Deadline: 12 January 2027, 11:00 am Pacific. Aim fo
 
 Tidewall starts from the booth, not the genre. A round is at most 90 seconds, so with 30 seconds to swap players one computer can serve about 30 people an hour.
 
-The rules are plain C# with no Unity code. That made it possible to test them (66 tests) and to run thousands of simulated rounds. The simulations showed that first-time players almost never met the boss, so I made it kinder to beginners: new cover gives back health, and rivals aim slower at a hurt player. They then met it in 35% of simulated rounds, up from 1%. (Measured before the turret and backup were added.) The TNT gives average players a second way to win.
+The rules are plain C# with no Unity code. That made it possible to test them (66 tests) and to run thousands of simulated rounds. The simulations showed that first-time players almost never met the boss, so I made it kinder to beginners: new cover gives back health, and rivals aim slower at a hurt player. They then met it in 35% of simulated rounds, up from 1%. (Measured before the turret and backup were added.)
 
 Each change was tested, played and logged, including what was not checked.
 

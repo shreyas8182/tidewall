@@ -102,7 +102,7 @@ namespace Tidewall.Rules
             if (Mounted)
             {
                 if (Overheated) return false;
-                cooldown = Config.Turret.Interval;
+                cooldown += Config.Turret.Interval; // what is left over from the last frame counts, so the gun keeps an even beat
                 sinceShot = 0;
                 Heat = Math.Min(1, Heat + Config.Turret.Heat);
                 if (Heat < 1) return true;
@@ -122,7 +122,7 @@ namespace Tidewall.Rules
 
         public void Step(double dt)
         {
-            cooldown = Math.Max(0, cooldown - dt);
+            cooldown = Math.Max(Mounted ? -0.02 : 0, cooldown - dt);
             throwCooldown = Math.Max(0, throwCooldown - dt);
             sinceShot += dt;
             if (Heat > 0 && sinceShot > Config.Turret.CoolAfter) Heat = Math.Max(0, Heat - dt * (IsDucked ? Config.Turret.CoolDucked : Config.Turret.Cool));

@@ -58,11 +58,11 @@ namespace Tidewall.Rules
             /// <summary>It comes in when this much is left on the clock.</summary>
             public const double At = 25;
             /// <summary>Set against the turret, which gets off about nine paintballs a second once cooling is counted.</summary>
-            public const int Health = 120, HullDamage = 1, BodyDamage = 3, HeadDamage = 4, GrenadeDamage = 12;
+            public const int Health = 70, HullDamage = 1, BodyDamage = 3, HeadDamage = 4, GrenadeDamage = 12;
             public const double ArriveTime = 3, StartX = -34, MiddleX = -1.5, Weave = 4.5, WeaveRate = 0.55;
             public const double Charge = 1.5, BurstTime = 1.1, Rest = 1.7, ShotEvery = 0.09;
-            /// <summary>Hits on the TNT to light its fuse, what a grenade counts for, and how long the fuse burns. It ignores the boat's health.</summary>
-            public const int TntHits = 40, TntGrenade = 20;
+            /// <summary>Once the captain is out: turret hits on the TNT to light its fuse, and how long the fuse burns. One grenade always does it.</summary>
+            public const int TntHits = 14;
             public const double FuseTime = 1.0;
             public const double AngryAt = 0.4, AngryCharge = 1.1, AngryRest = 1.1;
             /// <summary>Rivals on the pier while it is there.</summary>
@@ -88,7 +88,7 @@ namespace Tidewall.Rules
 
         public static class Score
         {
-            public const int Body = 100, Head = 200, Risk = 50, HealthBonus = 100, GoldBoat = 500, FerryFlag = 200, BossDamage = 8, BossDown = 1500, BossBlown = 1000, Assist = 50;
+            public const int Body = 100, Head = 200, Risk = 50, HealthBonus = 100, GoldBoat = 500, FerryFlag = 200, BossDamage = 8, CaptainDown = 1000, BossBlown = 1500, Assist = 50;
             public const double ComboStep = 0.25, ComboMax = 3;
         }
 

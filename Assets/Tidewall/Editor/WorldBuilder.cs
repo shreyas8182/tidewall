@@ -74,6 +74,7 @@ namespace Tidewall.Editor
             s.FindProperty("m_ShadowCascadeCount").intValue = 2;
             s.FindProperty("m_MainLightShadowmapResolution").intValue = 2048;
             s.FindProperty("m_SoftShadowsSupported").boolValue = true;
+            s.FindProperty("m_RequireOpaqueTexture").boolValue = false; // nothing reads it
             s.ApplyModifiedPropertiesWithoutUndo();
             var renderer = new SerializedObject(AssetDatabase.LoadAssetAtPath<Object>("Assets/Settings/PC_Renderer.asset"));
             renderer.FindProperty("m_RenderingMode").intValue = 0; // plain forward: one sun, no clusters
@@ -84,6 +85,8 @@ namespace Tidewall.Editor
                 ao.FindProperty("m_Settings.Intensity").floatValue = 1.6f;
                 ao.FindProperty("m_Settings.Radius").floatValue = 0.55f;
                 ao.FindProperty("m_Settings.DirectLightingStrength").floatValue = 0.35f;
+                ao.FindProperty("m_Settings.Samples").intValue = 2; // low: at full size this shading was the dearest thing on screen
+                ao.FindProperty("m_Settings.BlurQuality").intValue = 1;
                 ao.FindProperty("m_Settings.Downsample").boolValue = false; // half size draws dotted lines along the planks
                 ao.ApplyModifiedPropertiesWithoutUndo();
             }
