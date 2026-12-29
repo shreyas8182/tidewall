@@ -11,6 +11,9 @@ Shader "Tidewall/Lit"
         _Metallic("Metallic", Range(0, 1)) = 0
         _Camo("Camouflage", Range(0, 1)) = 0
         _Wet("Standing water", Range(0, 1)) = 0
+        _Grime("Dirt and rain streaks", Range(0, 1)) = 0
+        _Fade("Sun bleaching", Range(0, 1)) = 0
+        _Relief("Distant hill", Range(0, 1)) = 0
         [HDR] _EmissionColor("Emission", Color) = (0, 0, 0, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
@@ -29,7 +32,7 @@ Shader "Tidewall/Lit"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _EmissionColor;
-            half _BumpScale, _Roughness, _Metallic, _Cull, _Camo, _Wet;
+            half _BumpScale, _Roughness, _Metallic, _Cull, _Camo, _Wet, _Grime, _Fade, _Relief;
         CBUFFER_END
         ENDHLSL
 
@@ -62,7 +65,7 @@ Shader "Tidewall/Lit"
                 o.tangent = float4(TransformObjectToWorldDir(v.tangent.xyz), v.tangent.w * GetOddNegativeScale());
                 o.color = v.color.rgb;
                 o.uv = v.uv;
-                o.rest = v.rest;
+                o.rest = _Camo > 0.5 ? v.rest : v.position.xyz;
                 o.fog = ComputeFogFactor(o.position.z);
                 return o;
             }
@@ -77,11 +80,27 @@ Shader "Tidewall/Lit"
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * i.color;
                 half rough = arm.g * _Roughness;
                 // Printed on the cloth, so it follows the resting body and not the pose.
-                float2 cloth = i.rest.xy * 9.0 + i.rest.z * float2(5.0, 3.0);
-                float blobs = TwNoise(cloth) * 0.65 + TwNoise(cloth * 2.3 + 4.7) * 0.35;
-                half3 pattern = albedo * (blobs > 0.60 ? 1.5 : blobs > 0.47 ? 1.0 : blobs > 0.36 ? 0.7 : 0.4) + (blobs > 0.60 ? half3(0.085, 0.074, 0.046) : blobs > 0.47 ? half3(0.034, 0.036, 0.022) : 0.008);
-                pattern = lerp(pattern, dot(pattern, half3(0.3, 0.5, 0.2)), 0.22) * 0.85;
+                float2 cloth = i.rest.xy * 12.0 + i.rest.z * float2(7.0, 4.0);
+                float blobs = TwNoise(cloth) * 0.60 + TwNoise(cloth * 2.3 + 4.7) * 0.32 + TwNoise(cloth * 9.0) * 0.08;
+                float soft = fwidth(blobs) + 0.012;
+                float3 step3 = smoothstep(float3(0.36, 0.47, 0.60) - soft, float3(0.36, 0.47, 0.60) + soft, blobs);
+                half3 pattern = albedo * (0.4 + dot(step3, float3(0.3, 0.3, 0.4))) + 0.008 + half3(0.026, 0.028, 0.016) * step3.y + half3(0.051, 0.038, 0.024) * step3.z;
+                pattern = lerp(pattern, dot(pattern, half3(0.3, 0.5, 0.2)), 0.5);
+                pattern *= rcp(1.0 + 3.0 * dot(pattern, half3(0.3, 0.5, 0.2))) * (0.62 + 0.22 * TwNoise(i.rest.xy * 5.0 + i.rest.z * 3.0));
                 albedo = lerp(albedo, pattern, _Camo);
+                // Folds in the cloth, from the slope of a height drawn on the resting body.
+                float folds = (TwNoise(float2(i.rest.x * 13.0 + i.rest.z * 11.0, i.rest.y * 30.0 + TwNoise(cloth) * 2.0)) + 0.5 * TwNoise(float2(i.rest.x * 31.0 - i.rest.z * 23.0, i.rest.y * 47.0))) * 0.0075 * _Camo;
+                float3 px = ddx(i.world), py = ddy(i.world), r1 = cross(py, n), r2 = cross(n, px);
+                float area = dot(px, r1);
+                float3 folded = abs(area) * n - sign(area) * (ddx(folds) * r1 + ddy(folds) * r2);
+                n = _Camo > 0.5 ? normalize(folded + n * 1e-9) : n;
+                // Weather: blotches of dirt, and streaks running down the sides.
+                albedo = lerp(albedo, dot(albedo, half3(0.3, 0.55, 0.15)) * half3(1.14, 0.98, 0.80), _Fade) * (1.0 - 0.25 * _Fade);
+                float blotch = TwNoise(i.rest.xz * 0.9 + i.rest.y * 0.7) * 0.6 + TwNoise(i.rest.xz * 3.7 + i.rest.y * 3.1) * 0.4;
+                float streak = TwNoise(float2((i.rest.x + i.rest.z) * 6.0, i.rest.y * 0.8)) * 0.6 + TwNoise(float2((i.rest.x + i.rest.z) * 17.0, i.rest.y * 1.6)) * 0.4;
+                float dirt = saturate(smoothstep(0.42, 0.75, blotch) * 0.6 + smoothstep(0.50, 0.80, streak) * (1.0 - abs(n.y)) * 0.8) * _Grime;
+                albedo = lerp(albedo, albedo * half3(0.40, 0.31, 0.23) + half3(0.012, 0.008, 0.005), dirt * 0.8);
+                rough = lerp(rough, 0.9, dirt * 0.7);
                 // Puddles: darker, smoother and flat, so they mirror the sky.
                 float pool = smoothstep(0.50, 0.60, TwNoise(i.world.xz * 0.55) * 0.7 + TwNoise(i.world.xz * 1.9 + 3.0) * 0.3) * step(0.9, n.y) * _Wet;
                 albedo *= lerp(1.0 - 0.28 * _Wet, 0.42, pool);
@@ -101,15 +120,25 @@ Shader "Tidewall/Lit"
                 s.albedo = albedo;
                 s.occlusion = arm.r;
                 s.smoothness = 1 - rough;
-                s.metallic = arm.b * _Metallic;
+                s.metallic = arm.b * _Metallic * (1.0 - dirt * 0.8);
                 s.normalTS = bump;
                 // Soft cool light from behind the player, so rivals read clearly against the low sun.
                 float fill = saturate(dot(input.normalWS, normalize(float3(-0.35, 0.45, -0.82))) * 0.75 + 0.25);
-                s.emission = _EmissionColor.rgb + s.albedo * (1 - s.metallic * 0.6) * _TwFill.rgb * fill * s.occlusion;
+                half contact = GetScreenSpaceAmbientOcclusion(input.normalizedScreenSpaceUV).indirectAmbientOcclusion;
+                s.emission = _EmissionColor.rgb + s.albedo * (1 - s.metallic * 0.6) * _TwFill.rgb * fill * s.occlusion * contact;
                 s.alpha = 1;
 
                 half4 c = UniversalFragmentPBR(input, s);
                 c.rgb = MixFog(c.rgb, i.fog);
+                if (_Relief > 0)
+                {
+                    // Hills kilometres away: ridges and gullies seen through haze that thickens towards the water.
+                    float2 hill = float2(i.world.x + i.world.z * 0.4, i.world.y);
+                    float ridge = TwFbm(float2(hill.x * 0.022 + hill.y * 0.030, hill.y * 0.045 - hill.x * 0.006));
+                    float3 ground = unity_FogColor.rgb * lerp(0.42, 0.95, smoothstep(0.30, 0.66, ridge));
+                    float3 away = normalize(i.world - GetCameraPositionWS());
+                    c.rgb = lerp(ground, TwSkyBase(away), saturate(0.18 + 0.55 * exp(-max(0, i.world.y) / 22.0)));
+                }
                 return half4(c.rgb, 1);
             }
             ENDHLSL

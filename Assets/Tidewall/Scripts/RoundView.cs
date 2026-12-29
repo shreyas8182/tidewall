@@ -53,7 +53,25 @@ namespace Tidewall.Game
             drifters = new Drifter[floating.Length];
             for (var i = 0; i < floating.Length; i++)
                 drifters[i] = new Drifter { Body = floating[i], Height = floating[i].position.y, Phase = i * 2.7f, Rest = floating[i].rotation };
+            rig.Depth = Depth;
             ResetView();
+        }
+
+        /// <summary>
+        /// Distance to what the player is aiming at: a boat under the crosshair, or else the nearest place a rival can stand.
+        /// It must not depend on who is up right now, or standing up and ducking would use different distances and the view would creep.
+        /// </summary>
+        public float Depth(Ray ray)
+        {
+            foreach (var pair in boats) if (pair.Value.Hit(ray, out var p)) return Vector3.Distance(ray.origin, p);
+            float best = 360, found = 10;
+            for (var spot = 0; spot < 3; spot++)
+            {
+                var to = World.Spot(stage, spot) + Vector3.up * 1.35f - ray.origin;
+                var angle = Vector3.Angle(ray.direction, to);
+                if (angle < best) { best = angle; found = to.magnitude; }
+            }
+            return found;
         }
 
         public void ResetView()
@@ -66,6 +84,7 @@ namespace Tidewall.Game
             Hurt = 0;
             sky.dusk = 0;
             self.Recoil = self.Hit = self.Reload = self.Run = throwing = run = 0;
+            rig.Level();
             stage = 0;
             anchor = World.Base[0];
             ClearGrenades();
@@ -318,7 +337,7 @@ namespace Tidewall.Game
                     case EventType.ComboReset:
                         if (e.From >= 1.5) sfx.Play(Sound.ComboLost);
                         break;
-                    case EventType.PlayerHit: hud.Callout(e.Health == 1 ? "Hit. One left" : "Hit", Tone.Bad); break;
+                    case EventType.PlayerHit: hud.Callout(e.Health == 1 ? "Hit. One health left" : "Hit", Tone.Bad); break;
                     case EventType.BoatSpawn: BoatSpawn(e); break;
                     case EventType.BoatHit: BoatHit(e); break;
                     case EventType.FerryDrop: hud.Callout("Sharpshooter dropped on the pier", Tone.Bad); hop = 1; break;

@@ -21,6 +21,8 @@
 
 .top-middle { position: absolute; left: 0; right: 0; top: 18px; align-items: center; }
 .timer { font-size: 42px; min-width: 128px; padding: 2px 22px 5px 22px; -unity-text-align: middle-center; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); }
+.timer.hurt { background-color: rgb(181, 48, 31); }
+.penalty { position: absolute; left: 50%; margin-left: 78px; top: 6px; width: 90px; font-size: 32px; color: rgb(255, 122, 100); opacity: 0; -unity-text-align: middle-left; }
 .timer.late { background-color: rgb(181, 48, 31); }
 .alert { flex-direction: row; align-items: center; margin-top: 10px; padding: 5px 16px 7px 16px; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); opacity: 0; }
 .alert-title { font-size: 22px; margin-right: 12px; }
@@ -84,7 +86,7 @@
 .ask { margin: 16px 0 6px 0; }
 .buttons { margin-top: 22px; }
 .initials { width: 110px; margin: 0 10px 0 0; font-size: 28px; }
-.initials > .unity-base-text-field__input { padding: 5px 10px; border-radius: 8px; border-width: 2px; border-color: rgb(20, 210, 220); background-color: rgb(6, 20, 26); color: white; -unity-text-align: middle-center; }
+.initials > .unity-base-text-field__input { min-height: 48px; padding: 5px 10px; border-radius: 8px; border-width: 2px; border-color: rgb(20, 210, 220); background-color: rgb(6, 20, 26); color: white; -unity-text-align: middle-center; }
 .blot { position: absolute; }
 .bottom-left { position: absolute; left: 30px; bottom: 30px; flex-direction: row; }
 .item { flex-direction: row; align-items: center; margin-right: 10px; padding: 6px 12px 7px 8px; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); transition: opacity 0.2s; }

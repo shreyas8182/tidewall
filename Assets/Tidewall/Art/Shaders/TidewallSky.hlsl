@@ -40,14 +40,15 @@ float3 TwSkyBase(float3 dir)
     return c;
 }
 
-float3 TwSkyClouds(float3 dir, float3 c, float time)
+float3 TwSkyClouds(float3 dir, float3 c, float time, out float cover)
 {
     float up = abs(dir.y);
-    float2 p = dir.xz / (up + 0.12) * 0.95 + time * float2(0.004, 0.002);
-    float n = TwFbm(p * float2(1.0, 2.1));
+    float2 p = dir.xz / (up + 0.15) * 1.15 + time * float2(0.004, 0.002);
+    p += (float2(TwNoise(p * 1.1 + 3.0), TwNoise(p * 1.1 + 8.3)) - 0.5) * 0.30;
+    float n = TwFbm(p * float2(1.0, 1.5)) + (TwNoise(p * 7.0) + 0.6 * TwNoise(p * 15.0) - 0.8) * 0.10; // torn edges
     // Heavy, torn cloud with thin gaps. The sun stays in a clearer band near the horizon.
-    float cover = smoothstep(0.30, 0.55, n + TwNoise(p * 0.45 + 9.0) * 0.22 - 0.05) * smoothstep(0.05, 0.24, up) * 0.94;
-    float lit = saturate((n - TwFbm((p + normalize(_TwSunDirection.xz) * 0.09) * float2(1.0, 2.1))) * 3.5 + 0.5);
+    cover = smoothstep(0.30, 0.55, n + TwNoise(p * 0.45 + 9.0) * 0.22 - 0.05) * smoothstep(0.05, 0.24, up) * 0.94;
+    float lit = saturate((n - TwFbm((p + normalize(_TwSunDirection.xz) * 0.09) * float2(1.0, 1.5))) * 3.5 + 0.5);
     float towards = pow(saturate(dot(dir, _TwSunDirection)), 3.0);
     float3 shade = lerp(float3(0.080, 0.082, 0.100), float3(0.070, 0.045, 0.070), _TwDusk);
     float3 glow = lerp(float3(0.56, 0.38, 0.25), float3(0.78, 0.25, 0.12), _TwDusk) * (0.34 + towards * 2.0);

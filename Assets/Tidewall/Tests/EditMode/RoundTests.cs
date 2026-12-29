@@ -203,7 +203,7 @@ namespace Tidewall.Rules.Tests
             while (!round.Over)
             {
                 round.Player.Health = 5;
-                round.Player.SetPeek(true);
+                round.Player.SetPeek(round.Time % 30 < 4); // only around the runs, or hits would use up the clock
                 round.Step(Dt);
                 foreach (var e in round.Drain())
                 {
@@ -421,6 +421,27 @@ namespace Tidewall.Rules.Tests
             Assert.That(round.Survived, Is.True);
             Assert.That(round.Scoring.HealthBonus, Is.EqualTo(300));
             Assert.That(round.Scoring.Score, Is.EqualTo(300));
+        }
+
+        [Test]
+        public void EachHitTakesTwoSecondsOffTheClock()
+        {
+            for (uint seed = 0; seed < 20; seed++)
+            {
+                var round = NewRound(seed);
+                var hits = 0;
+                while (!round.Over)
+                {
+                    if (hits < 4) round.Player.Health = 5;
+                    round.Player.SetPeek(hits < 4);
+                    round.Step(Dt);
+                    hits += round.Drain().Count(e => e.Type == EventType.PlayerHit);
+                    Assert.That(round.TimeLost, Is.EqualTo(hits * 2));
+                }
+                Assert.That(hits, Is.EqualTo(4));
+                Assert.That(round.Survived, Is.True);
+                Assert.That(round.Time, Is.EqualTo(82).Within(0.05));
+            }
         }
 
         [Test]

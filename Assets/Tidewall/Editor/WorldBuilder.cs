@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
+using Random = UnityEngine.Random;
 using Pose = Tidewall.Game.Pose;
 
 namespace Tidewall.Editor
@@ -76,6 +77,15 @@ namespace Tidewall.Editor
             var renderer = new SerializedObject(AssetDatabase.LoadAssetAtPath<Object>("Assets/Settings/PC_Renderer.asset"));
             renderer.FindProperty("m_RenderingMode").intValue = 0; // plain forward: one sun, no clusters
             renderer.ApplyModifiedPropertiesWithoutUndo();
+            foreach (var feature in AssetDatabase.LoadAllAssetsAtPath("Assets/Settings/PC_Renderer.asset").OfType<ScriptableRendererFeature>().Where(f => f.name == "ScreenSpaceAmbientOcclusion"))
+            {
+                var ao = new SerializedObject(feature);
+                ao.FindProperty("m_Settings.Intensity").floatValue = 1.6f;
+                ao.FindProperty("m_Settings.Radius").floatValue = 0.55f;
+                ao.FindProperty("m_Settings.DirectLightingStrength").floatValue = 0.35f;
+                ao.FindProperty("m_Settings.Downsample").boolValue = false; // half size draws dotted lines along the planks
+                ao.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         private static void ImportTextures()
@@ -132,6 +142,9 @@ namespace Tidewall.Editor
                 m.SetTexture("_BumpMap", p.texture == "" ? null : Texture(p.texture + "_nor"));
                 m.SetFloat("_Camo", camo);
                 m.SetFloat("_Wet", wet);
+                m.SetFloat("_Grime", camo > 0 || glow ? 0 : p.texture == "" ? 0.75f : 0.5f);
+                m.SetFloat("_Fade", p.texture == "wood_floor_deck" ? 0.72f : p.texture == "wooden_crate_02" ? 0.3f : p.texture == "ocean_buoy" || p.texture == "lateral_sea_marker" || p.texture == "barrel_03" || p.texture == "drum_label" ? 0.35f : p.texture == "" && camo == 0 ? 0.25f : 0);
+                m.SetFloat("_Relief", special == "hills" ? 1 : 0);
                 m.SetFloat("_BumpScale", p.bump);
                 m.SetFloat("_Roughness", p.roughness);
                 m.SetFloat("_Metallic", p.metallic);
@@ -221,7 +234,8 @@ namespace Tidewall.Editor
             foreach (var t in dock.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
             Fortify.Build(Child("Forts", world).transform, SaveMesh, FortLook);
             BuildSmoke(world);
-            Model("Islands", world, false);
+            Model("Islands", world, false, _ => "hills");
+            BuildAsh(world);
             BuildOcean(world);
             var sky = BuildSky(world);
 
@@ -403,6 +417,30 @@ namespace Tidewall.Editor
             }
         }
 
+        /// <summary>Ash and a few embers drifting over the pier.</summary>
+        private static void BuildAsh(Transform world)
+        {
+            var p = Particles("Ash", world, Save("ash", "Tidewall/Effect", m =>
+            {
+                m.SetTexture("_BaseMap", Texture("soft"));
+                m.SetFloat("_Src", (float)BlendMode.SrcAlpha);
+                m.SetFloat("_Dst", (float)BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+                m.SetFloat("_Lit", 0);
+            }), 170, 0, 0);
+            var main = p.main;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7, 11);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.04f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.75f, 0.66f, 0.58f, 0.55f), new Color(1.6f, 0.62f, 0.22f, 0.8f));
+            var emission = p.emission; emission.enabled = true; emission.rateOverTime = 16;
+            var shape = p.shape; shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Box;
+            shape.position = new Vector3(-3, 2.6f, 5); shape.scale = new Vector3(24, 5, 14);
+            var drift = p.velocityOverLifetime; drift.enabled = true;
+            drift.x = new ParticleSystem.MinMaxCurve(0.25f, 0.7f); drift.y = new ParticleSystem.MinMaxCurve(-0.12f, 0.1f); drift.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+            var sway = p.noise; sway.enabled = true; sway.strength = 0.25f; sway.frequency = 0.35f;
+        }
+
         private static Mesh Flat(string name, float width, float depth, int cells = 1)
         {
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
@@ -549,6 +587,64 @@ namespace Tidewall.Editor
         }
 
         // ---- Preview pictures ----
+
+        public static void BuildAndLook() { Build(); AimCheck(); Still(); }
+
+        /// <summary>Aims at a rival from cover, stands up, ducks again, and logs how far the crosshair slid off them.</summary>
+        public static void AimCheck()
+        {
+            EditorSceneManager.OpenScene(ScenePath);
+            var rig = Object.FindFirstObjectByType<CameraRig>();
+            rig.Setup();
+            rig.View.aspect = 16 / 9f;
+            foreach (var third in new[] { true, false }) foreach (var hold in new[] { false, true })
+            {
+                float worst = 0, back = 0;
+                for (var stage = 0; stage < 3; stage++) for (var spot = 0; spot < 3; spot++)
+                {
+                    var target = World.Spot(stage, spot) + Vector3.up * 1.35f;
+                    rig.Third = third;
+                    rig.Depth = null;
+                    rig.Level();
+                    var aim = Vector2.zero;
+                    // Settle in cover with the crosshair on the target.
+                    for (var i = 0; i < 400; i++) { rig.Tick(1 / 60f, 0, aim, 0, World.Base[stage], 0); aim = Vector2.Lerp(aim, rig.Project(target), 0.3f); }
+                    rig.Depth = hold ? ray => Vector3.Distance(ray.origin, target) : (Func<Ray, float>)null;
+                    float Off() { var ray = rig.Aim(aim); return Vector3.Cross(ray.direction, target - ray.origin).magnitude; }
+                    void Go(float from, float to, ref float most) { for (var i = 1; i <= 40; i++) { rig.Tick(1 / 60f, Mathf.Lerp(from, to, i / 11f), aim, 0, World.Base[stage], 0); most = Mathf.Max(most, Off()); } }
+                    Go(0, 1, ref worst);
+                    Go(1, 0, ref back);
+                    for (var i = 0; i < 5; i++) { Go(0, 1, ref worst); Go(1, 0, ref back); }
+                }
+                Debug.Log($"AIM {(third ? "shoulder" : "first person")} {(hold ? "held" : "not held")}: slides {worst * 100:0.0} cm standing up, {back * 100:0.0} cm ducking");
+            }
+            // Like a real player: line one up in cover, stand up, swing to another, duck, and do it again.
+            var view = Object.FindFirstObjectByType<RoundView>();
+            rig.Third = true;
+            rig.Depth = view.Depth;
+            rig.Level();
+            Random.InitState(4);
+            var at = Vector2.zero;
+            float up = 0, down = 0, turned = 0;
+            void Settle(float peek, Vector3 on) { for (var i = 0; i < 200; i++) { rig.Tick(1 / 60f, peek, at, 0, Vector3.zero, 0); at = Vector2.Lerp(at, rig.Project(on), 0.2f); } }
+            float Slide(float from, float to, Vector3 on)
+            {
+                float most = 0;
+                for (var i = 1; i <= 25; i++) { rig.Tick(1 / 60f, Mathf.Lerp(from, to, i / 11f), at, 0, Vector3.zero, 0); var ray = rig.Aim(at); most = Mathf.Max(most, Vector3.Cross(ray.direction, on - ray.origin).magnitude); }
+                return most;
+            }
+            for (var n = 0; n < 60; n++)
+            {
+                Vector3 a = World.Spot(0, Random.Range(0, 3)) + Vector3.up * 1.35f, b = World.Spot(0, Random.Range(0, 3)) + Vector3.up * 1.35f;
+                Settle(0, a);
+                up = Mathf.Max(up, Slide(0, 1, a));
+                Settle(1, b);
+                down = Mathf.Max(down, Slide(1, 0, b));
+                turned = Mathf.Max(turned, rig.Turned);
+            }
+            Debug.Log($"AIM 60 peeks, switching targets: slides {up * 100:0.0} cm standing up, {down * 100:0.0} cm ducking, view off by {turned * Mathf.Rad2Deg:0.0} degrees at most in cover");
+            rig.Depth = null;
+        }
 
         /// <summary>Draws a staged moment to Logs/still-*.png without starting the game.</summary>
         public static void Still()

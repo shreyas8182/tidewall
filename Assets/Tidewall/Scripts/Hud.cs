@@ -17,7 +17,7 @@ namespace Tidewall.Game
 
         private readonly VisualElement root, round, screen, cross, visor, comboFill, combo, ammoBox;
         private readonly VisualElement[] pips = new VisualElement[Config.Player.Health], shots = new VisualElement[Config.Player.Ammo];
-        private readonly Label score, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count;
+        private readonly Label score, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count, penalty;
         private readonly VisualElement alert;
         private readonly List<Pop> pops = new List<Pop>();
         private readonly List<Blot> blots = new List<Blot>();
@@ -65,6 +65,7 @@ namespace Tidewall.Game
 
             var middle = Add(round, "top-middle");
             timer = Text(middle, "1:30", "timer");
+            penalty = Text(middle, $"-{Config.Timing.HitPenalty:0} s", "penalty");
             alert = Add(middle, "alert");
             alertTitle = Text(alert, "", "alert-title");
             alertDetail = Text(alert, "", "alert-detail");
@@ -233,9 +234,15 @@ namespace Tidewall.Game
             comboFill.style.width = Length.Percent((float)((s.Multiplier - 1) / (Config.Score.ComboMax - 1) * 100));
             var left = (int)Math.Ceiling(r.TimeLeft - 1e-6);
             timer.text = $"{left / 60}:{left % 60:00}";
+            if (r.TimeLost > shownLost) penaltyAge = 0;
+            shownLost = r.TimeLost;
+            penaltyAge += dt;
+            timer.EnableInClassList("hurt", penaltyAge < 0.45f);
+            penalty.style.opacity = Mathf.Clamp01((1.5f - penaltyAge) * 3);
+            penalty.style.translate = new Translate(0, -14 * Mathf.Exp(-penaltyAge * 9));
             var late = r.TimeLeft <= Config.Timing.FinalPhase && !r.Over;
             timer.EnableInClassList("late", late);
-            timer.style.scale = Vector2.one * (late ? 1 + 0.08f * Mathf.Exp(-5 * (1 - Mathf.Repeat((float)r.TimeLeft, 1))) : 1);
+            timer.style.scale = Vector2.one * (late ? 1 + 0.08f * Mathf.Exp(-5 * (1 - Mathf.Repeat((float)r.TimeLeft, 1))) : 1 + 0.18f * Mathf.Exp(-penaltyAge * 9));
 
             alertLeft -= dt;
             alert.style.opacity = Mathf.Clamp01(alertLeft * 4);
@@ -373,7 +380,7 @@ namespace Tidewall.Game
             {
                 ("Hold Space to peek", "Or hold the right mouse button. Let go to duck. You reload in cover."),
                 ("Click to shoot", "One headshot takes a rival out. Body hits take two. Hits in a row raise your multiplier."),
-                ("Duck on the glint", "A flash and a chime mean a rival is about to fire. Hit them then for +50."),
+                ("Duck on the glint", "A flash and a chime mean a rival is about to fire. Each hit you take costs health and 2 seconds."),
             })
             {
                 var step = Add(steps, "step");
@@ -400,6 +407,8 @@ namespace Tidewall.Game
         }
 
         /// <summary>Save is null when the score did not make the board, or is already saved.</summary>
+        private double shownLost;
+        private float penaltyAge = 9;
         private TextField initialsField;
         private Action submitInitials;
 

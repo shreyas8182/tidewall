@@ -29,7 +29,7 @@ namespace Tidewall.Rules
     {
         public const double Step = 1.0 / 120;
 
-        public static class Timing { public const double Duration = 90, Countdown = 3, FinalPhase = 10; }
+        public static class Timing { public const double Duration = 90, Countdown = 3, FinalPhase = 10, HitPenalty = 2; }
 
         public static class Player
         {

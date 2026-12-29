@@ -23,3 +23,11 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Fixed after playing it: black tracers, a foreground that was too dark, hits landing back to back (rivals now hold fire for 1.1 s after one lands), and an initials box that ignored typing.
 - Checked: rule tests 29 of 29, scripted rounds in the web build, 60 fps at 1920x1080 on the development Mac.
 - Not checked yet: sound by ear, touch, the title screen in a tall window.
+
+## 29 December 2026: time penalty, steady aim, second graphics pass
+
+- My ideas: a hit should also cost 2 seconds, and the aim must not move when you peek.
+- Claude Code: added the penalty, and made the camera hold the point under the crosshair while standing up and ducking. Before, it slid up to 1.3 m off a rival. Now it does not slide when standing up (`WorldBuilder.AimCheck` measures it).
+- Claude Code: contact shadows, softer camouflage with cloth folds, weathered wood and boats, hills with ridges and haze, torn clouds, a smaller sun, drifting ash.
+- Fixed after playing it: the view creeping downwards over several peeks, a squashed timer, a collapsed initials box.
+- Checked: rule tests 30 of 30, a scripted round in the web build. 60 fps at 1920x1080 on the development Mac, measured on the paused screen with the scene still drawing.

@@ -40,7 +40,10 @@ Material:
     - _BumpScale: 1
     - _Camo: 0
     - _Cull: 0
+    - _Fade: 0.25
+    - _Grime: 0.75
     - _Metallic: 0
+    - _Relief: 0
     - _Roughness: 0.9
     - _Wet: 0
     m_Colors:

@@ -20,7 +20,9 @@ namespace Tidewall.Rules
         public double MoveLeft { get; private set; }
         public bool Moving => MoveLeft > 0;
         public double MoveProgress => Moving ? 1 - MoveLeft / Config.Player.MoveTime : 0;
-        public double TimeLeft => Math.Max(0, Config.Timing.Duration - Time);
+        /// <summary>Seconds taken off the clock by hits.</summary>
+        public double TimeLost { get; private set; }
+        public double TimeLeft => Math.Max(0, Config.Timing.Duration - Time - TimeLost);
 
         private readonly Action<GameEvent> emit;
         private List<GameEvent> events = new List<GameEvent>(), drained = new List<GameEvent>();
@@ -108,7 +110,7 @@ namespace Tidewall.Rules
                 inFinal = true;
                 emit(new GameEvent { Type = EventType.FinalPhase });
             }
-            if (Time >= Config.Timing.Duration)
+            if (TimeLeft <= 0)
             {
                 End(true);
                 return;
@@ -128,6 +130,7 @@ namespace Tidewall.Rules
                 if (!Player.Exposed || Player.ProtectedByGrace || mercy > 0) continue;
                 mercy = Config.Player.Mercy;
                 Player.Health--;
+                TimeLost += Config.Timing.HitPenalty;
                 emit(new GameEvent { Type = EventType.PlayerHit, Spot = spot, Health = Player.Health });
                 BreakCombo();
                 if (Player.Health > 0) continue;
