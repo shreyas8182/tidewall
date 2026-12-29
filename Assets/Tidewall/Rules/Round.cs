@@ -10,6 +10,8 @@ namespace Tidewall.Rules
         public readonly Player Player;
         public readonly SpawnDirector Director;
         public readonly Boats Boats;
+        /// <summary>The gunboat, once it has come in.</summary>
+        public Boss Boss { get; private set; }
 
         public double Time { get; private set; }
         public bool Over { get; private set; }
@@ -28,6 +30,8 @@ namespace Tidewall.Rules
         private List<GameEvent> events = new List<GameEvent>(), drained = new List<GameEvent>();
         private bool inFinal;
         private double mercy;
+        private readonly double[] seen = new double[Config.Rivals.Spots + 1];
+        private readonly bool[] timed = new bool[Config.Rivals.Spots + 1];
 
         public Round(SeededRandom random)
         {
@@ -55,7 +59,15 @@ namespace Tidewall.Rules
 
             if (target.Kind == TargetKind.Rival && target.Zone != HitZone.Shield)
             {
+                if (seen[target.Id] > 0 && !timed[target.Id]) Scoring.React(seen[target.Id]);
+                timed[target.Id] = true;
+                Array.Clear(seen, 0, seen.Length); // the next one is timed from here
                 HitRival(target.Id, target.Zone, false);
+                Scoring.ExtendCombo();
+            }
+            else if (target.Kind == TargetKind.Boss)
+            {
+                HitBoss(target.Zone == HitZone.Head ? Config.Boss.HeadDamage : target.Zone == HitZone.Body ? Config.Boss.BodyDamage : Config.Boss.HullDamage, target.Zone);
                 Scoring.ExtendCombo();
             }
             else if (target.Kind == TargetKind.Boat)
@@ -72,9 +84,10 @@ namespace Tidewall.Rules
         }
 
         /// <summary>A paint grenade burst next to these cover spots. It reaches rivals who are hiding too.</summary>
-        public void Explode(IEnumerable<int> spots)
+        public void Explode(IEnumerable<int> spots, bool boss = false)
         {
             if (Over || Moving) return;
+            if (boss && Boss != null && Boss.Active) HitBoss(Config.Boss.GrenadeDamage, HitZone.Shield);
             foreach (var spot in spots)
                 if (Director.Rivals[spot] != null && Director.Rivals[spot].State != RivalState.Down) HitRival(spot, HitZone.Body, false, true);
         }
@@ -125,18 +138,59 @@ namespace Tidewall.Rules
             // A shot may only be let go when it could not break the peek grace promise.
             mercy = Math.Max(0, mercy - dt);
             var holdFire = mercy > 0 || Player.WantsPeek && Player.ProtectedByGrace;
-            foreach (var spot in Director.Step(dt, Time, Player.Exposed && !holdFire, holdFire))
+            if (Boss == null && TimeLeft <= Config.Boss.At)
             {
-                if (!Player.Exposed || Player.ProtectedByGrace || mercy > 0) continue;
-                mercy = Config.Player.Mercy;
-                Player.Health--;
-                TimeLost += Config.Timing.HitPenalty;
-                emit(new GameEvent { Type = EventType.PlayerHit, Spot = spot, Health = Player.Health });
-                BreakCombo();
-                if (Player.Health > 0) continue;
-                End(false);
-                return;
+                Boss = new Boss(emit);
+                Director.Retreat(); // the pier clears, and one escort comes back
             }
+            var fight = Boss != null && Boss.Active;
+            foreach (var spot in Director.Step(dt, Time, Player.Exposed && !holdFire, holdFire, fight ? Config.Boss.Escort : 9, !fight || !Boss.Attacking))
+                if (Struck(spot)) return;
+            if (Boss != null && Boss.Step(dt))
+            {
+                emit(new GameEvent { Type = EventType.BossFire, AtPlayer = Player.Exposed && !Player.ProtectedByGrace && mercy <= 0 });
+                if (Struck(-1)) return;
+            }
+            Watch(dt);
+        }
+
+        /// <summary>Paint reached the wall. Costs health and time if the player is up. Returns true if that ended the round.</summary>
+        private bool Struck(int spot)
+        {
+            if (!Player.Exposed || Player.ProtectedByGrace || mercy > 0) return false;
+            mercy = Config.Player.Mercy;
+            Player.Health--;
+            TimeLost += Config.Timing.HitPenalty;
+            emit(new GameEvent { Type = EventType.PlayerHit, Spot = spot, Health = Player.Health });
+            BreakCombo();
+            if (Player.Health > 0) return false;
+            End(false);
+            return true;
+        }
+
+        /// <summary>Times how long each rival has been in plain view, for the reaction stat.</summary>
+        private void Watch(double dt)
+        {
+            for (var spot = 0; spot < seen.Length; spot++)
+            {
+                var rival = Director.Rivals[spot];
+                if (rival == null || !rival.Exposed) { seen[spot] = 0; timed[spot] = false; }
+                else if (Player.IsUp) seen[spot] += dt;
+                else if (Player.IsDucked) seen[spot] = 0;
+            }
+        }
+
+        private void HitBoss(int damage, HitZone zone)
+        {
+            damage = Math.Min(damage, Boss.Health);
+            var points = Scoring.BossHit(damage, zone == HitZone.Head);
+            var down = Boss.Damage(damage);
+            emit(new GameEvent { Type = EventType.BossHit, Zone = zone, Points = points, Health = Boss.Health, Downed = down });
+            if (!down) return;
+            emit(new GameEvent { Type = EventType.BossDown, Points = Scoring.Flat(Config.Score.BossDown) });
+            // The blast covers whoever is standing up.
+            for (var spot = 0; spot < Director.Rivals.Length; spot++)
+                if (Director.Rivals[spot] != null && Director.Rivals[spot].Exposed) HitRival(spot, HitZone.Body, true);
         }
 
         /// <summary>Turns a shot at something already out into a miss.</summary>
@@ -147,6 +201,7 @@ namespace Tidewall.Rules
                 var rival = Director.Rivals[target.Id];
                 return rival == null || rival.State == RivalState.Down ? ShotTarget.None : target;
             }
+            if (target.Kind == TargetKind.Boss) return Boss == null || !Boss.Active ? ShotTarget.None : target;
             if (target.Kind != TargetKind.Boat) return target;
             var boat = Boats.Find(target.Id);
             return boat == null || boat.Hit != null ? ShotTarget.None : target;
@@ -159,6 +214,7 @@ namespace Tidewall.Rules
             var risk = !splash && rival.State == RivalState.Aiming;
             var points = Scoring.RivalHit(zone, risk);
             var downed = rival.Damage(splash ? rival.Health : zone == HitZone.Head ? Config.Rivals.HeadDamage : 1);
+            if (downed) Scoring.RivalsOut++;
             emit(new GameEvent
             {
                 Type = EventType.RivalHit, Spot = spot, Rival = rival.Type, Zone = zone, Points = points,

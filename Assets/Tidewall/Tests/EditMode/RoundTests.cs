@@ -458,6 +458,103 @@ namespace Tidewall.Rules.Tests
             Assert.That(round.Scoring.HealthBonus, Is.Zero);
         }
 
+        /// <summary>Runs to the boss, ducked and safe, and waits until it has arrived.</summary>
+        private static Round AtBoss(uint seed)
+        {
+            var round = NewRound(seed);
+            while (round.Boss == null) round.Step(Dt);
+            Assert.That(round.TimeLeft, Is.EqualTo(Config.Boss.At).Within(0.05));
+            while (round.Boss.State == BossState.Arriving) round.Step(Dt);
+            round.Drain();
+            return round;
+        }
+
+        [Test]
+        public void BossComesInOnceAtTheEndWithOneEscort()
+        {
+            for (uint seed = 0; seed < 10; seed++)
+            {
+                var round = NewRound(seed);
+                int spawns = 0, bursts = 0;
+                while (!round.Over)
+                {
+                    round.Step(Dt);
+                    foreach (var e in round.Drain()) { if (e.Type == EventType.BossSpawn) spawns++; if (e.Type == EventType.BossAim) bursts++; }
+                    if (round.Boss != null) Assert.That(round.Director.Rivals.Take(3).Count(r => r != null), Is.LessThanOrEqualTo(Config.Boss.Escort));
+                }
+                Assert.That(spawns, Is.EqualTo(1));
+                Assert.That(bursts, Is.InRange(3, 7));
+                Assert.That(round.Stage, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void BossBurstHitsOnlyAPlayerWhoStaysUpAndOnlyOnce()
+        {
+            foreach (var up in new[] { true, false })
+            {
+                var round = AtBoss(3);
+                Array.Clear(round.Director.Rivals, 0, 4);
+                while (round.Boss.State != BossState.Charging) { round.Step(Dt); Array.Clear(round.Director.Rivals, 0, 4); }
+                round.Player.Health = 5;
+                round.Player.SetPeek(up);
+                var hits = 0;
+                while (round.Boss.Attacking) { Array.Clear(round.Director.Rivals, 0, 4); round.Step(Dt); hits += round.Drain().Count(e => e.Type == EventType.PlayerHit); }
+                Assert.That(hits, Is.EqualTo(up ? 1 : 0));
+            }
+        }
+
+        [Test]
+        public void BossTakesMoreFromTheCaptainAndPaysWhenItSinks()
+        {
+            var round = AtBoss(4);
+            StandUp(round);
+            Fire(round, ShotTarget.Boss(HitZone.Shield));
+            Assert.That(round.Boss.Health, Is.EqualTo(19));
+            Fire(round, ShotTarget.Boss(HitZone.Body));
+            Assert.That(round.Boss.Health, Is.EqualTo(17));
+            Fire(round, ShotTarget.Boss(HitZone.Head));
+            Assert.That(round.Boss.Health, Is.EqualTo(13));
+            round.Explode(new int[0], true);
+            Assert.That(round.Boss.Health, Is.EqualTo(8));
+            Fire(round, ShotTarget.Boss(HitZone.Head));
+            var before = round.Scoring.Score;
+            Fire(round, ShotTarget.Boss(HitZone.Head));
+            Assert.That(round.Boss.Active, Is.False);
+            Assert.That(round.Scoring.Score - before, Is.GreaterThanOrEqualTo(1500));
+            var hits = round.Scoring.Hits;
+            Fire(round, ShotTarget.Boss(HitZone.Head));
+            Assert.That(round.Scoring.Hits, Is.EqualTo(hits), "a sunk boss cannot be hit");
+        }
+
+        [Test]
+        public void TimesReactionsFromWhenARivalIsInPlainView()
+        {
+            var round = NewRound(5);
+            StandUp(round);
+            Place(round, RivalType.Shield);
+            for (double t = 0; t < 0.5; t += Dt) round.Step(Dt);
+            Fire(round, ShotTarget.Rival(0, HitZone.Head));
+            Assert.That(round.Scoring.Reactions, Is.EqualTo(1));
+            Assert.That(round.Scoring.BestReaction, Is.EqualTo(0.5).Within(0.03));
+            round.Step(Dt);
+            Fire(round, ShotTarget.Rival(0, HitZone.Head));
+            Assert.That(round.Scoring.Reactions, Is.EqualTo(1), "only the first hit on each appearance is timed");
+        }
+
+        [Test]
+        public void RankRisesWithBetterPlay()
+        {
+            var idle = NewRound(6);
+            while (!idle.Over) idle.Step(Dt);
+            Assert.That(Rank.Of(idle).Letter, Is.EqualTo("D"));
+            var played = NewRound(6);
+            var bot = new Bot();
+            while (!played.Over) { if (bot.Step(played, Dt, true)) played.Shoot(() => bot.Target); played.Step(Dt); }
+            Assert.That(Rank.Of(played).Grade, Is.GreaterThan(Rank.Of(idle).Grade + 20));
+            Assert.That(Rank.Of(played).Grade, Is.InRange(0, 100));
+        }
+
         [Test]
         public void DemoPlayerFinishesFullRounds()
         {

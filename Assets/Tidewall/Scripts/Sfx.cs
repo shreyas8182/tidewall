@@ -8,7 +8,7 @@ namespace Tidewall.Game
     {
         Shoot, RivalShot, Splat, Splash, Clang, Wall, Hurt, ComboLost, Glint, GlintFast, Dry, Reload, ReloadDone,
         BoatGold, BoatHorn, Gold, Explosion, Final, Count, Go, Click, Win, Lose,
-        Throw, Burst, Boom, Step, Wipe, Healed, Move,
+        Throw, Burst, Boom, Step, Wipe, Healed, Move, Spin,
     }
 
     /// <summary>Plays sounds. Every one is synthesised at start-up, so there are no audio files to license.</summary>
@@ -199,6 +199,7 @@ namespace Tidewall.Game
                     t = new Track(1.1f);
                     for (var i = 0; i < 4; i++) t.Hiss(Filter.Band, i % 2 == 0 ? 900 : 1500, i % 2 == 0 ? 1700 : 800, 0.24f, 0.3f, i * 0.26f, 1.4f);
                     break;
+                case Sound.Spin: t = new Track(1.3f).Tone(Wave.Saw, 85, 520, 1.25f, 0.12f, 0, 0.3f).Tone(Wave.Square, 170, 1040, 1.25f, 0.035f, 0, 0.4f).Hiss(Filter.Band, 500, 2400, 1.2f, 0.16f, 0, 3); break;
                 case Sound.Healed: t = new Track(0.5f).Chord(Wave.Sine, new[] { 523f, 784, 1047 }, 0.34f, 0.24f, 0.07f); break;
                 case Sound.Move: t = new Track(0.8f).Tone(Wave.Square, 2350, 2250, 0.16f, 0.07f).Tone(Wave.Square, 2350, 2500, 0.42f, 0.08f, 0.22f).Hiss(Filter.Band, 2600, 2300, 0.6f, 0.14f, 0, 5); break;
                 case Sound.Win: t = new Track(1f).Chord(Wave.Triangle, new[] { 523f, 659, 784, 1047 }, 0.5f, 0.24f, 0.14f); break;

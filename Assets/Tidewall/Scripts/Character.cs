@@ -24,7 +24,7 @@ namespace Tidewall.Game
             LegR = 11, ShinR = 12, FootR = 13, LegL = 14, ShinL = 15, FootL = 16;
         public static readonly int[] Parent = { -1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15 };
 
-        private const float Upper = 0.285f, Fore = 0.255f, Thigh = 0.43f, Shin = 0.42f;
+        private float upper = 0.285f, fore = 0.255f, thigh = 0.43f, shin = 0.42f;
         private static readonly Vector3 ForeGrip = new Vector3(0, 0.012f, 0.235f);
 
         public Transform[] bones;
@@ -45,6 +45,10 @@ namespace Tidewall.Game
         /// <summary>Records the rest pose. The editor also calls this for preview pictures.</summary>
         public void Setup()
         {
+            upper = bones[ForeR].localPosition.magnitude;
+            fore = bones[HandR].localPosition.magnitude;
+            thigh = bones[ShinR].localPosition.magnitude;
+            shin = bones[FootR].localPosition.magnitude;
             for (var s = 1; s >= -1; s -= 2)
             {
                 var arm = ArmDirection(s);
@@ -128,7 +132,7 @@ namespace Tidewall.Game
                     var step = transform.TransformPoint(0.09f * s, 0.085f + Mathf.Max(0, Mathf.Cos(cycle)) * 0.27f, Mathf.Sin(cycle) * 0.42f - 0.04f);
                     foot = Vector3.Lerp(foot, step, p.Run);
                 }
-                Reach(s > 0 ? LegR : LegL, s > 0 ? ShinR : ShinL, Thigh, Shin, foot, Dir(0.35f * s, 0, 1));
+                Reach(s > 0 ? LegR : LegL, s > 0 ? ShinR : ShinL, thigh, shin, foot, Dir(0.35f * s, 0, 1));
                 bones[s > 0 ? FootR : FootL].rotation = root * Turn(0, (s > 0 ? -0.45f : 0.1f) * (1 - p.Run), 0);
             }
         }
@@ -138,7 +142,7 @@ namespace Tidewall.Game
             var hand = side > 0 ? HandR : HandL;
             var turn = Frame(along, axis) * unbind[hand];
             var palm = new Vector3(-0.866f * side, -0.5f, 0);
-            Reach(side > 0 ? ArmR : ArmL, side > 0 ? ForeR : ForeL, Upper, Fore, grip - turn * (ArmDirection(side) * 0.082f + palm * 0.03f), pole);
+            Reach(side > 0 ? ArmR : ArmL, side > 0 ? ForeR : ForeL, upper, fore, grip - turn * (ArmDirection(side) * 0.082f + palm * 0.03f), pole);
             bones[hand].rotation = turn;
         }
 

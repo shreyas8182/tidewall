@@ -99,3 +99,15 @@
 .keys { width: 640px; flex-wrap: wrap; }
 .keys .key { margin-bottom: 8px; }
 .keys .key-use { margin-bottom: 8px; }
+
+.boss { width: 460px; margin-top: 8px; padding: 5px 14px 9px 14px; border-radius: 8px; background-color: rgba(8, 26, 33, 0.78); }
+.boss-head { flex-direction: row; justify-content: space-between; align-items: center; }
+.boss-name { font-size: 22px; letter-spacing: 1px; color: rgb(255, 122, 100); -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf"); }
+.boss-bar { height: 12px; margin-top: 3px; border-radius: 3px; background-color: rgba(0, 0, 0, 0.55); overflow: hidden; }
+.boss-fill { height: 12px; width: 100%; background-color: rgb(226, 58, 38); transition: width 0.15s; }
+.score-row { flex-direction: row; justify-content: space-between; align-items: center; }
+.rank { flex-direction: row; align-items: center; }
+.rank-letter { font-size: 74px; margin: -8px 14px 0 0; -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf"); color: rgb(94, 226, 233); }
+.rank-s { color: rgb(255, 201, 77); }
+.rank-d { color: rgb(170, 184, 190); }
+.rank-about { min-width: 96px; }

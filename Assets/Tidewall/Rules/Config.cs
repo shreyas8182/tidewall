@@ -47,9 +47,21 @@ namespace Tidewall.Rules
             public const double MoveTime = 2.8;
         }
 
+        public static class Boss
+        {
+            /// <summary>It comes in when this much is left on the clock.</summary>
+            public const double At = 20;
+            public const int Health = 20, HullDamage = 1, BodyDamage = 2, HeadDamage = 4, GrenadeDamage = 5;
+            public const double ArriveTime = 3, StartX = -34, MiddleX = -1.5, Weave = 4.5, WeaveRate = 0.55;
+            public const double Charge = 1.5, BurstTime = 1.1, Rest = 1.7, ShotEvery = 0.09;
+            public const double AngryAt = 0.4, AngryCharge = 1.1, AngryRest = 1.1;
+            /// <summary>Rivals on the pier while it is there.</summary>
+            public const int Escort = 1;
+        }
+
         public static class Score
         {
-            public const int Body = 100, Head = 200, Risk = 50, HealthBonus = 100, GoldBoat = 500, FerryFlag = 200;
+            public const int Body = 100, Head = 200, Risk = 50, HealthBonus = 100, GoldBoat = 500, FerryFlag = 200, BossDamage = 40, BossDown = 1500;
             public const double ComboStep = 0.25, ComboMax = 3;
         }
 

@@ -14,6 +14,9 @@ Shader "Tidewall/Lit"
         _Grime("Dirt and rain streaks", Range(0, 1)) = 0
         _Fade("Sun bleaching", Range(0, 1)) = 0
         _Relief("Distant hill", Range(0, 1)) = 0
+        _Team("Uniform dye (alpha: on)", Color) = (1, 1, 1, 0)
+        _Band("Armband (alpha: on)", Color) = (1, 1, 1, 0)
+        _Shoulder("Shoulder joint", Vector) = (0.18, 1.43, 0, 0)
         [HDR] _EmissionColor("Emission", Color) = (0, 0, 0, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2
     }
@@ -31,7 +34,8 @@ Shader "Tidewall/Lit"
         TEXTURE2D(_ArmMap); SAMPLER(sampler_ArmMap);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
-            half4 _EmissionColor;
+            half4 _EmissionColor, _Team, _Band;
+            float4 _Shoulder;
             half _BumpScale, _Roughness, _Metallic, _Cull, _Camo, _Wet, _Grime, _Fade, _Relief;
         CBUFFER_END
         ENDHLSL
@@ -65,7 +69,7 @@ Shader "Tidewall/Lit"
                 o.tangent = float4(TransformObjectToWorldDir(v.tangent.xyz), v.tangent.w * GetOddNegativeScale());
                 o.color = v.color.rgb;
                 o.uv = v.uv;
-                o.rest = _Camo > 0.5 ? v.rest : v.position.xyz;
+                o.rest = _Camo > 0.5 || _Band.a > 0.5 ? v.rest : v.position.xyz;
                 o.fog = ComputeFogFactor(o.position.z);
                 return o;
             }
@@ -79,6 +83,15 @@ Shader "Tidewall/Lit"
 
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * i.color;
                 half rough = arm.g * _Roughness;
+                // Uniforms are grey-green; skin and boots are not, so dye only what has little colour of its own.
+                half high = max(albedo.r, max(albedo.g, albedo.b)), low = min(albedo.r, min(albedo.g, albedo.b));
+                half dyed = (1.0 - smoothstep(0.35, 0.55, (high - low) / max(high, 0.02))) * _Team.a;
+                albedo = lerp(albedo, dot(albedo, half3(0.3, 0.5, 0.2)) * _Team.rgb * 1.15, dyed);
+                // A strip of coloured tape round each upper arm, so the sides are easy to tell apart.
+                float2 arm2 = float2(abs(i.rest.x), i.rest.y) - _Shoulder.xy;
+                float down = dot(arm2, float2(0.5, -0.866)), off = dot(arm2, float2(0.866, 0.5));
+                half tape = step(0.085, down) * step(down, 0.145) * step(-0.078, off) * _Band.a;
+                albedo = lerp(albedo, _Band.rgb * (0.35 + 1.1 * high), tape);
                 // Printed on the cloth, so it follows the resting body and not the pose.
                 float2 cloth = i.rest.xy * 12.0 + i.rest.z * float2(7.0, 4.0);
                 float blobs = TwNoise(cloth) * 0.60 + TwNoise(cloth * 2.3 + 4.7) * 0.32 + TwNoise(cloth * 9.0) * 0.08;

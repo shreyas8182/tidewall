@@ -23,7 +23,7 @@ namespace Tidewall.Game
         private readonly List<Pellet> flying = new List<Pellet>();
         private readonly Stack<Pellet> sparePellets = new Stack<Pellet>();
         private readonly Dictionary<(int, Color), Material> tints = new Dictionary<(int, Color), Material>();
-        private readonly MeshRenderer[] glints = new MeshRenderer[4];
+        private readonly MeshRenderer[] glints = new MeshRenderer[5];
         private static readonly int Tint = Shader.PropertyToID("_Tint");
 
         private void Awake()

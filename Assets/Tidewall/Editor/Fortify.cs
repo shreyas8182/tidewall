@@ -47,6 +47,15 @@ namespace Tidewall.Editor
             Make("Timber", parent, wood, save, look("wood"));
         }
 
+        /// <summary>One stack of sandbags on something that moves.</summary>
+        public static void Bags(Transform parent, Vector3 at, float width, int rows, Func<Mesh, Mesh> save, Material look)
+        {
+            var bags = new Shape();
+            Stack(bags, at, width, rows, 0);
+            Make("Bags", parent, bags, save, look);
+            parent.Find("Bags").gameObject.isStatic = false;
+        }
+
         /// <summary>A plank wall between posts, topped with sandbags. Its top and front match the first wall.</summary>
         private static void Wall(Shape bags, Shape wood, Vector3 at)
         {

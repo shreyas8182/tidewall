@@ -45,6 +45,7 @@ namespace Tidewall.Editor
             bytes = File.ReadAllBytes(Data + "world.bytes");
             groups = JsonUtility.FromJson<WorldFile>(File.ReadAllText(Data + "world.json")).groups.ToDictionary(g => g.name);
             materials.Clear();
+            Soldiers.Forget();
             AssetDatabase.DeleteAsset(Made + "Meshes.asset");
             library = ScriptableObject.CreateInstance<MeshLibrary>();
             AssetDatabase.CreateAsset(library, Made + "Meshes.asset");
@@ -90,7 +91,7 @@ namespace Tidewall.Editor
 
         private static void ImportTextures()
         {
-            foreach (var path in Directory.GetFiles(Paintbox.Folder).Where(f => f.EndsWith(".jpg") || f.EndsWith(".png")))
+            foreach (var path in Directory.GetFiles(Paintbox.Folder).Concat(Directory.GetFiles(Soldiers.Folder)).Where(f => f.EndsWith(".jpg") || f.EndsWith(".png")))
             {
                 var importer = (TextureImporter)AssetImporter.GetAtPath(path);
                 var name = Path.GetFileNameWithoutExtension(path);
@@ -175,6 +176,8 @@ namespace Tidewall.Editor
             var colors = Enumerable.Range(0, n).Select(i => new Color(col[i * 3], col[i * 3 + 1], col[i * 3 + 2], 1)).ToArray();
             if (colors.Max(c => c.maxColorComponent) > 1) mesh.SetColors(colors);
             else mesh.SetColors(colors.Select(c => (Color32)c).ToArray());
+            if (name.StartsWith("Dock_") && p.texture == "" && p.vertices > 3000)
+                index = Enumerable.Range(0, index.Length / 3).Where(t => pos[index[t * 3] * 3 + 1] < 2.6f).SelectMany(t => new[] { index[t * 3], index[t * 3 + 1], index[t * 3 + 2] }).ToArray();
             mesh.SetIndices(index, MeshTopology.Triangles, 0);
             mesh.RecalculateTangents();
             if (p.skinned)
@@ -230,6 +233,8 @@ namespace Tidewall.Editor
         private static void Compose()
         {
             var world = Child("World", null).transform;
+            // No party bunting or string over a battlefield.
+            groups["Dock"].parts = groups["Dock"].parts.Where(p => !(p.doubleSided && p.texture == "" && p.vertices < 200)).ToArray();
             var dock = Model("Dock", world, true, p => p.emission.Max() > 0 ? "lamps" : null);
             foreach (var t in dock.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
             Fortify.Build(Child("Forts", world).transform, SaveMesh, FortLook);
@@ -272,6 +277,7 @@ namespace Tidewall.Editor
             view.gold = new[] { BuildBoat("gold", view.transform), BuildBoat("gold", view.transform) };
             view.barge = new[] { BuildBoat("barge", view.transform) };
             view.ferry = new[] { BuildBoat("ferry", view.transform) };
+            view.boss = BuildBoss(view.transform);
             view.sailSpeeds = new[] { 1.5f, -1.9f, 2.4f, 2.1f };
             var places = new[] { new Vector3(-45, World.Water, 95), new Vector3(40, World.Water, 140), new Vector3(95, World.Water, 210), new Vector3(-120, World.Water, 170) };
             var sizes = new[] { 1, 1.15f, 1.3f, 1.1f };
@@ -285,7 +291,7 @@ namespace Tidewall.Editor
                 return b;
             }).ToArray();
 
-            var game = Child("Game", null, typeof(UIDocument), typeof(Sfx), typeof(GameLoop)).GetComponent<GameLoop>();
+            var game = Child("Game", null, typeof(UIDocument), typeof(Sfx), typeof(GameLoop), typeof(Pace)).GetComponent<GameLoop>();
             game.view = view;
             game.rig = view.rig;
             game.sfx = game.GetComponent<Sfx>();
@@ -500,31 +506,99 @@ namespace Tidewall.Editor
             return b;
         }
 
+        /// <summary>Which soldier each side uses, the colour its cloth is dyed, and its armband.</summary>
+        private static (string model, Color cloth, Color band) Kit(string outfit) => outfit switch
+        {
+            "rookie" => ("Military_Male_04", new Color(0.62f, 0.50f, 0.34f), World.Paint(Rules.RivalType.Rookie)),
+            "sharpshooter" => ("Military_Male_03", new Color(0.36f, 0.36f, 0.40f), World.Paint(Rules.RivalType.Sharpshooter)),
+            "shield" => ("Military_Male_04", new Color(0.30f, 0.27f, 0.26f), World.Paint(Rules.RivalType.Shield)),
+            "captain" => ("Military_Male_03", new Color(0.52f, 0.24f, 0.18f), World.Paint(Rules.RivalType.Shield)),
+            _ => ("Military_Male_03", new Color(0.56f, 0.59f, 0.56f), World.Player),
+        };
+
+        private static Material Uniform(string part, string outfit, Color cloth, Color band, Vector3 shoulder) => Save($"{part}_{(outfit == "arms" ? "player" : outfit)}", "Tidewall/Lit", m =>
+        {
+            m.SetTexture("_BaseMap", Skin(part + "_diff"));
+            m.SetTexture("_BumpMap", Skin(part + "_nor"));
+            m.SetFloat("_BumpScale", 1.1f);
+            m.SetFloat("_Roughness", part.EndsWith("head") ? 0.62f : part.EndsWith("helmet") ? 0.82f : 0.9f);
+            cloth.a = 1;
+            m.SetColor("_Team", cloth);
+            band.a = part.EndsWith("body") ? 1 : 0;
+            m.SetColor("_Band", band);
+            m.SetVector("_Shoulder", shoulder);
+        });
+
+        private static Texture2D Skin(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>(Soldiers.Folder + name + ".jpg");
+
+        private static BossView BuildBoss(Transform parent)
+        {
+            var boss = Child("Boss", parent, typeof(BoatView), typeof(BossView)).GetComponent<BossView>();
+            boss.boat = boss.GetComponent<BoatView>();
+            Material Metal(string name, float roughness, float metallic, float grime) => Save(name, "Tidewall/Lit", m =>
+            {
+                m.SetTexture("_BumpMap", Texture("rusty_painted_metal_nor"));
+                m.SetTexture("_ArmMap", Texture("rusty_painted_metal_arm"));
+                m.SetFloat("_BumpScale", 0.8f);
+                m.SetFloat("_Roughness", roughness);
+                m.SetFloat("_Metallic", metallic);
+                m.SetFloat("_Grime", grime);
+                m.SetFloat("_Cull", (float)CullMode.Off);
+            });
+            var fittings = Metal("boss_fittings", 0.8f, 0, 0.3f);
+            Gunboat.Build(boss.transform, SaveMesh, Metal("boss_steel", 0.9f, 0.35f, 1), fittings, Metal("boss_tanks", 0.6f, 0, 0.8f), Save("boss_stripes", "Tidewall/Lit", m => { m.SetTexture("_BaseMap", Texture("hazard")); m.SetFloat("_Roughness", 0.7f); m.SetFloat("_Grime", 0.8f); }));
+            Fortify.Bags(boss.transform, new Vector3(3.4f, 1.5f, -0.75f), 1.6f, 3, SaveMesh, FortLook("bags"));
+            var flag = Model("Boat_ferry_target", boss.transform);
+            flag.transform.localPosition = new Vector3(-4.15f, 5.35f, 0);
+            flag.transform.localScale = Vector3.one * 0.55f;
+            boss.boat.flag = flag.GetComponentInChildren<MeshFilter>();
+            BuildWake(boss.transform, 24, 9, -7, 0.8f);
+            boss.captain = BuildCharacter("captain", boss.transform);
+            boss.captain.transform.localPosition = new Vector3(Gunboat.GunX, Gunboat.GunDeck, -0.05f);
+            boss.captain.transform.localRotation = Quaternion.Euler(0, 180, 0);
+            boss.barrels = Gunboat.Rotary(boss.captain.marker, SaveMesh, fittings);
+            boss.captain.muzzle.localPosition = new Vector3(0, 0.05f, 1.25f);
+            boss.armour = Gunboat.Armour;
+            return boss;
+        }
+
         private static Character BuildCharacter(string outfit, Transform parent)
         {
-            var g = groups[$"Body_{outfit}"];
+            var parts = outfit == "captain" ? "shield" : outfit; // the captain borrows a marker and goggles
             var c = Child(outfit, parent, typeof(Character)).GetComponent<Character>();
-            c.bones = new Transform[g.joints.Length / 3];
+            var kit = Kit(outfit);
+            var soldier = Soldiers.Bake(kit.model, outfit == "arms", SaveMesh);
+            c.bones = new Transform[soldier.Joints.Length];
             for (var i = 0; i < c.bones.Length; i++)
             {
                 var up = Character.Parent[i];
                 c.bones[i] = Child($"Bone {i}", up < 0 ? c.transform : c.bones[up]).transform;
-                c.bones[i].localPosition = Joint(g.joints, i) - (up < 0 ? Vector3.zero : Joint(g.joints, up));
+                c.bones[i].localPosition = soldier.Joints[i] - (up < 0 ? Vector3.zero : soldier.Joints[up]);
             }
             var body = Child("Body", c.transform, typeof(SkinnedMeshRenderer)).GetComponent<SkinnedMeshRenderer>();
-            body.sharedMesh = MakeMesh($"Body {outfit}", g.parts[0], g.joints);
-            body.sharedMaterial = Look(g.parts[0], null, 1);
+            body.sharedMesh = soldier.Mesh;
+            body.sharedMaterials = soldier.Parts.Select(part => Uniform(part, outfit, kit.cloth, kit.band, soldier.Joints[Character.ArmR])).ToArray();
             body.bones = c.bones;
             body.rootBone = c.bones[0];
             body.localBounds = new Bounds(new Vector3(0, 0, 0.1f), new Vector3(2.4f, 2.8f, 2.4f));
             body.updateWhenOffscreen = false;
-            c.marker = Model($"Marker_{outfit}", c.transform).transform;
+            c.marker = Model($"Marker_{parts}", c.transform).transform;
             c.muzzle = Child("Muzzle", c.marker).transform;
-            c.muzzle.localPosition = Vec(groups[$"Marker_{outfit}"].origin);
-            if (groups.ContainsKey($"Lens_{outfit}"))
+            c.muzzle.localPosition = Vec(groups[$"Marker_{parts}"].origin);
+            if (groups.ContainsKey($"Lens_{parts}"))
             {
-                var lens = Model($"Lens_{outfit}", c.bones[Character.Head], false);
+                var lens = Model($"Lens_{parts}", c.bones[Character.Head], false);
                 c.lens = lens.GetComponentInChildren<Renderer>();
+                // The goggles were made for another head: move them over these eyes, with a dark frame behind the glass.
+                var glass = c.lens.GetComponent<MeshFilter>().sharedMesh.bounds;
+                var eyes = soldier.Eyes - soldier.Joints[Character.Head];
+                lens.transform.localScale = new Vector3(0.86f, 1, 0.94f);
+                lens.transform.localPosition = new Vector3(0, eyes.y - glass.center.y, eyes.z + 0.052f - glass.max.z * 0.94f);
+                var frame = Object.Instantiate(lens, c.bones[Character.Head]);
+                frame.name = "Goggle frame";
+                frame.transform.localScale = new Vector3(0.93f, 1.26f, 0.95f);
+                frame.transform.localPosition = lens.transform.localPosition + Vector3.Scale(glass.center, Vector3.one - frame.transform.localScale) + Vector3.back * 0.007f;
+                frame.GetComponentInChildren<Renderer>().sharedMaterial = Save("goggle_frame", "Tidewall/Lit", m => { m.SetFloat("_Roughness", 0.6f); m.SetColor("_Team", new Color(0.03f, 0.03f, 0.033f, 1)); });
             }
             if (outfit == "shield") c.shield = Model("Shield", c.transform).transform;
             return c;
@@ -588,7 +662,11 @@ namespace Tidewall.Editor
 
         // ---- Preview pictures ----
 
-        public static void BuildAndLook() { Build(); AimCheck(); Still(); }
+        public static void BuildAndLook() { Build(); AimCheck(); Still(); Lineup(); }
+
+        public static void AimAndLook() { AimCheck(); Still(); Lineup(); }
+
+        public static void BuildAndLineup() { Build(); Lineup(); }
 
         /// <summary>Aims at a rival from cover, stands up, ducks again, and logs how far the crosshair slid off them.</summary>
         public static void AimCheck()
@@ -620,6 +698,7 @@ namespace Tidewall.Editor
             }
             // Like a real player: line one up in cover, stand up, swing to another, duck, and do it again.
             var view = Object.FindFirstObjectByType<RoundView>();
+            view.boss.gameObject.SetActive(false);
             rig.Third = true;
             rig.Depth = view.Depth;
             rig.Level();
@@ -643,6 +722,28 @@ namespace Tidewall.Editor
                 turned = Mathf.Max(turned, rig.Turned);
             }
             Debug.Log($"AIM 60 peeks, switching targets: slides {up * 100:0.0} cm standing up, {down * 100:0.0} cm ducking, view off by {turned * Mathf.Rad2Deg:0.0} degrees at most in cover");
+            // The same against the boss, from the last wall: its captain, and points on and just off the hull.
+            view.boss.gameObject.SetActive(true);
+            view.boss.captain.Setup();
+            view.boss.transform.position = new Vector3(-1.5f, World.Water, BossView.Distance);
+            view.boss.captain.Apply(new Pose { Rise = 1, Ready = 1, Aim = rig.transform.position });
+            up = down = 0;
+            Vector3 home = World.Base[2];
+            void Hold(float peek, Vector3 on) { for (var i = 0; i < 200; i++) { rig.Tick(1 / 60f, peek, at, 0, home, 0); at = Vector2.Lerp(at, rig.Project(on), 0.2f); } }
+            float Drift(float from, float to, Vector3 on)
+            {
+                float most = 0;
+                for (var i = 1; i <= 25; i++) { rig.Tick(1 / 60f, Mathf.Lerp(from, to, i / 11f), at, 0, home, 0); var ray = rig.Aim(at); most = Mathf.Max(most, Vector3.Cross(ray.direction, on - ray.origin).magnitude); }
+                return most;
+            }
+            foreach (var on in new[] { view.boss.captain.HeadCenter, view.boss.captain.ChestCenter, view.boss.transform.TransformPoint(-3.5f, 2.6f, -1.2f), view.boss.transform.TransformPoint(4, 1, -1.5f) })
+            {
+                rig.Level();
+                Hold(0, on);
+                var rise = Drift(0, 1, on);
+                var fall = Drift(1, 0, on);
+                Debug.Log($"AIM boss {on}: slides {rise * 100:0.0} cm standing up, {fall * 100:0.0} cm ducking");
+            }
             rig.Depth = null;
         }
 
@@ -661,6 +762,7 @@ namespace Tidewall.Editor
             view.gold[1].gameObject.SetActive(false);
             view.ferry[0].transform.position = new Vector3(14, World.Water, 40);
             view.barge[0].transform.position = new Vector3(-26, World.Water, 40);
+            view.boss.transform.position = new Vector3(0, -40, 60);
             var rig = view.rig;
             rig.Setup();
             rig.Third = true;
@@ -688,10 +790,50 @@ namespace Tidewall.Editor
             Shot("second", 1, 1, 0, 0.28f, Vector2.zero);
             Shot("third", 2, 0, 0, 0.56f, Vector2.zero);
             Shot("last", 2, 1, 0, 1, new Vector2(0.2f, 0));
+            view.barge[0].gameObject.SetActive(false);
+            view.ferry[0].gameObject.SetActive(false);
+            view.boss.transform.position = new Vector3(-1.5f, World.Water, BossView.Distance);
+            Show(view.boss.captain, new Pose { Rise = 1, Ready = 1, Aim = eye.position });
+            Shot("boss", 2, 1, 0, 0.8f, new Vector2(0.25f, 0.05f));
+            eye.SetPositionAndRotation(new Vector3(-1.5f, 1.6f, 9.5f), Quaternion.Euler(3, 0, 0));
+            Picture(view, "gunboat", 0.6f);
+        }
+
+        /// <summary>A close look at every body, standing and crouching, to Logs/still-lineup.png and still-back.png.</summary>
+        public static void Lineup()
+        {
+            EditorSceneManager.OpenScene(ScenePath);
+            var view = Object.FindFirstObjectByType<RoundView>();
+            foreach (var c in view.GetComponentsInChildren<Character>(true)) { c.Setup(); c.gameObject.SetActive(false); }
+            var eye = view.rig.transform;
+            view.rig.GetComponent<Camera>().fieldOfView = 34;
+            foreach (var b in view.GetComponentsInChildren<BoatView>(true)) b.gameObject.SetActive(false);
+            var cast = new[] { view.rivals[0], view.rivals[5], view.rivals[10], view.player, view.rivals[1] };
+            foreach (var back in new[] { false, true })
+            {
+                eye.SetPositionAndRotation(new Vector3(-1, 1.35f, 1.4f), Quaternion.Euler(4, 0, 0));
+                for (var i = 0; i < cast.Length; i++)
+                {
+                    var at = new Vector3(-1 + (i - 2) * 1.05f, 0, 5.9f);
+                    cast[i].gameObject.SetActive(true);
+                    cast[i].transform.SetPositionAndRotation(at, Quaternion.Euler(0, back ? 20 : 180 - (i - 2) * 9, 0));
+                    cast[i].Apply(new Pose { Rise = i == 4 ? 0 : 1, Ready = i == 3 || i == 4 ? 0 : 1, Aim = back ? at + new Vector3(3, 1.4f, 8) : eye.position + Vector3.right * 0.5f });
+                }
+                Picture(view, back ? "back" : "lineup", 0);
+            }
+            for (var i = 0; i < cast.Length; i++)
+            {
+                var at = new Vector3(-1 + (i - 2) * 1.05f, 0, 5.9f);
+                cast[i].transform.SetPositionAndRotation(at, Quaternion.Euler(0, 90, 0));
+                cast[i].Apply(new Pose { Run = 1, Stride = i * Mathf.PI * 0.4f, Aim = at + new Vector3(8, 1.2f, 0) });
+            }
+            Picture(view, "stride", 0);
         }
 
         private static void Picture(RoundView view, string name, float dusk)
         {
+            // Without this, bodies keep the pose of the picture before.
+            foreach (var skin in view.GetComponentsInChildren<SkinnedMeshRenderer>(true)) skin.forceMatrixRecalculationPerRender = true;
             view.sky.dusk = dusk;
             view.sky.enabled = false;
             view.sky.enabled = true;

@@ -31,3 +31,14 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Claude Code: contact shadows, softer camouflage with cloth folds, weathered wood and boats, hills with ridges and haze, torn clouds, a smaller sun, drifting ash.
 - Fixed after playing it: the view creeping downwards over several peeks, a squashed timer, a collapsed initials box.
 - Checked: rule tests 30 of 30, a scripted round in the web build. 60 fps at 1920x1080 on the development Mac, measured on the paused screen with the scene still drawing.
+
+## 29 December 2026: realistic soldiers, a final boss, stats
+
+- My ideas: better soldiers, a final boss, player stats.
+- Soldiers: two models from Microsoft Rocketbox (MIT licence, kept in `Art/Soldiers` and shipped with the web game as `THIRD-PARTY.txt`). Claude Code painted out flags, unit patches, ranks and names (`Tools/prepare-soldiers.py`), refitted them to the game's skeleton and added team armbands and goggles (`Editor/Soldiers.cs`).
+- Final boss: the Iron Tide, an armoured gunboat built in code. It arrives with 20 seconds left, spins its gun up before each burst, and sinks for 1,500 points. The other rivals pull back to one escort.
+- Results: a rank from S to D, reaction time, rivals out, best combo, and how fast the boss sank.
+- Claude Code: `Pace.cs` lowers the 3D resolution while a computer cannot keep up.
+- Checked: rule tests 35 of 35; scripted rounds in the web build, one lost and one with the boss sunk; no console errors.
+- Frame rate at 1920x1080 on a double-density screen, with another game using the Mac: 9.6 fps before `Pace.cs`, about 15 after, and 15 to 17 for `original-v1`. 60 fps has not been confirmed for this version.
+- Not checked yet: sound by ear, touch, the title screen in a tall window, the frame rate on an idle Mac.

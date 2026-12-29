@@ -11,6 +11,12 @@ namespace Tidewall.Rules
         public int Hits { get; private set; }
         public int Headshots { get; private set; }
         public int HealthBonus { get; private set; }
+        public int RivalsOut { get; internal set; }
+        /// <summary>Timed hits: from when a rival could be seen to the first shot that landed.</summary>
+        public int Reactions { get; private set; }
+        public double BestReaction { get; private set; }
+        public double AverageReaction => Reactions == 0 ? 0 : reactionTotal / Reactions;
+        private double reactionTotal;
 
         public double Multiplier => Math.Min(Config.Score.ComboMax, 1 + Streak * Config.Score.ComboStep);
         public double Accuracy => Shots == 0 ? 0 : (double)Hits / Shots;
@@ -22,6 +28,20 @@ namespace Tidewall.Rules
             var worth = head ? Config.Score.Head : Config.Score.Body;
             if (head) Headshots++;
             return Flat((int)Math.Floor(worth * Multiplier + 0.5) + (risk ? Config.Score.Risk : 0));
+        }
+
+        public void React(double seconds)
+        {
+            BestReaction = Reactions == 0 ? seconds : Math.Min(BestReaction, seconds);
+            Reactions++;
+            reactionTotal += seconds;
+        }
+
+        /// <summary>Points for damage to the boss, with the multiplier.</summary>
+        public int BossHit(int damage, bool head)
+        {
+            if (head) Headshots++;
+            return Flat((int)Math.Floor(damage * Config.Score.BossDamage * Multiplier + 0.5));
         }
 
         public int Flat(int points)

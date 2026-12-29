@@ -31,7 +31,14 @@ namespace Tidewall.Editor
                 return new Color(light + shine, light + shine, light + shine, Mathf.Clamp01((1 - r) * 15));
             });
             Save("hazard", 256, 64, (x, y) => Mathf.Repeat(x + (64 - y) * 0.5f, 40) < 20 ? Hex(0x17181a) : Hex(0xe8b52c));
-            Save("rival_flag", 340, 200, Flag);
+            Save("rival_flag", 340, 200, (x, y) =>
+            {
+                // Charcoal, with one torn orange stripe and drips.
+                var edge = Mathf.Sin(x * 0.11f) * 4 + Mathf.Sin(x * 0.043f + 2) * 7;
+                var drip = 34 * Mathf.Pow(Mathf.Abs(Mathf.Sin(x * 0.052f + 0.6f)), 9);
+                var band = y - (70 + x * 0.18f);
+                return band < 34 + edge && band > -16 - drip - edge * 0.4f ? Hex(0xe0701c) : Hex(0x24272b);
+            });
             Save("drum_label", 1024, 128, Label);
             Save("waves", 512, 512, Waves());
             Save("burlap_diff", 512, 512, (x, y) => { var h = Burlap(x, y); var s = Stain(x, y); return new Color(h * s, h * s * 0.97f, h * s * 0.92f, 1); });
@@ -110,16 +117,6 @@ namespace Tidewall.Editor
                 var shade = 0.9f + 0.1f * Mathf.Clamp01(-d / 9);
                 return new Color(shade, shade, shade, Mathf.Clamp01(0.5f - d * 2));
             };
-        }
-
-        private static Color Flag(float x, float y)
-        {
-            y = 200 - y;
-            float Oval(float cx, float cy, float rx, float ry) => (x - cx) * (x - cx) / (rx * rx) + (y - cy) * (y - cy) / (ry * ry);
-            if (Oval(170, 94, 36, 14) < 1) return Hex(0xff7b2e);
-            if (Oval(170, 96, 46, 24) < 1 || x > 146 && x < 194 && y > 118 && y < 138) return Hex(0x17181b);
-            if (Oval(170, 100, 62, 62) < 1) return Hex(0xfff3df);
-            return y > 78 && y < 122 ? Hex(0x17181b) : Hex(0xd3221f);
         }
 
         private static readonly string[] Letters =

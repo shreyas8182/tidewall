@@ -18,7 +18,7 @@ namespace Tidewall.Game
         private readonly VisualElement root, round, screen, cross, visor, comboFill, combo, ammoBox;
         private readonly VisualElement[] pips = new VisualElement[Config.Player.Health], shots = new VisualElement[Config.Player.Ammo];
         private readonly Label score, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count, penalty;
-        private readonly VisualElement alert;
+        private readonly VisualElement alert, bossBox, bossFill;
         private readonly List<Pop> pops = new List<Pop>();
         private readonly List<Blot> blots = new List<Blot>();
         private float shownScore, alertLeft, calloutAge = 9, markerAge = 9, countAge = 9, gap, ring;
@@ -66,6 +66,12 @@ namespace Tidewall.Game
             var middle = Add(round, "top-middle");
             timer = Text(middle, "1:30", "timer");
             penalty = Text(middle, $"-{Config.Timing.HitPenalty:0} s", "penalty");
+            bossBox = Add(middle, "boss");
+            var name = Add(bossBox, "boss-head");
+            Text(name, "IRON TIDE", "boss-name");
+            Text(name, "Final boss", "boss-kind");
+            bossFill = Add(Add(bossBox, "boss-bar"), "boss-fill");
+            bossBox.style.display = DisplayStyle.None;
             alert = Add(middle, "alert");
             alertTitle = Text(alert, "", "alert-title");
             alertDetail = Text(alert, "", "alert-detail");
@@ -132,6 +138,12 @@ namespace Tidewall.Game
             bars[spot].style.translate = new Translate(p.x, p.y);
             fills[spot].style.width = Length.Percent(health * 100);
             fills[spot].style.backgroundColor = health > 0.6f ? World.Hex(0x6fe06a) : World.Hex(0xffb038);
+        }
+
+        public void BossBar(float health, bool on)
+        {
+            bossBox.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            bossFill.style.width = Length.Percent(health * 100);
         }
 
         /// <summary>Tints the whole screen for a moment, for a burst close by.</summary>
@@ -364,8 +376,9 @@ namespace Tidewall.Game
             var keys = Add(left, "row", "keys");
             foreach (var (key, use) in new[] { ("Space", "peek"), ("Click", "shoot"), ("G", "grenade"), ("Q", "wipe clean"), ("R", "reload"), ("V", "view"), ("M", "sound") })
             {
-                Text(keys, key, "key");
-                Text(keys, use, "key-use");
+                var pair = Add(keys, "row"); // a key and its use wrap together
+                Text(pair, key, "key");
+                Text(pair, use, "key-use");
             }
             Board(s, board, 0);
         }
@@ -393,6 +406,7 @@ namespace Tidewall.Game
             Text(boats, "<color=#ffd257>Gold boat</color>  500 points", "body");
             Text(boats, "<color=#ff7db6>Paint barge</color>  shoot the barrel to splat every exposed rival", "body");
             Text(boats, "<color=#ff8d7a>Ferry</color>  hit its flag to stop a Sharpshooter", "body");
+            Text(boats, "<color=#ff6a52>Final boss</color>  a gunboat comes in for the last 20 seconds. Duck when its gun spins up, and aim for the captain", "body");
             Press(card, "Start", true, start);
             return Add(Add(card, "wait"), "wait-fill");
         }
@@ -435,11 +449,24 @@ namespace Tidewall.Game
             var left = Add(card, "results-left");
             var s = r.Scoring;
             Text(left, rank == 1 ? "New high score" : rank > 1 ? $"You placed number {rank}" : r.Survived ? "You held the wall" : "Splatted out", "heading");
-            Text(left, Points(s.Score), "final");
+            var grade = Rank.Of(r);
+            var top = Add(left, "score-row");
+            Text(top, Points(s.Score), "final");
+            var badge = Add(top, "rank");
+            Text(badge, grade.Letter, "rank-letter", "rank-" + grade.Letter.ToLowerInvariant());
+            var about = Add(badge, "rank-about");
+            Text(about, "Rank", "stat-name");
+            Text(about, grade.Title, "stat-value");
+            string Seconds(double t) => t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s";
+            var taken = (int)Math.Round(r.TimeLost / Config.Timing.HitPenalty);
             foreach (var (name, value) in new[]
             {
-                ("Accuracy", $"{Math.Round(s.Accuracy * 100)}% ({s.Hits} of {s.Shots})"), ("Best combo", $"{s.BestStreak} in a row"),
-                ("Headshots", s.Headshots.ToString()), ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it"),
+                ("Accuracy", $"{Math.Round(s.Accuracy * 100)}% ({s.Hits} of {s.Shots})"), ("Headshots", s.Headshots.ToString()),
+                ("Reaction time", s.Reactions == 0 ? "No hits to time" : $"{Seconds(s.AverageReaction)} average, {Seconds(s.BestReaction)} best"),
+                ("Rivals out", s.RivalsOut.ToString()), ("Best combo", $"{s.BestStreak} in a row"),
+                ("Hits taken", taken == 0 ? "None" : $"{taken}, cost {r.TimeLost:0} seconds"),
+                ("Final boss", r.Boss == null ? "Not reached" : r.Boss.Active ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"Sunk in {r.Boss.DownAfter.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s"),
+                ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it"),
             })
             {
                 var row = Add(left, "stat");

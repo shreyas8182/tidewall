@@ -18,6 +18,8 @@ namespace Tidewall.Rules
             var danger = false;
             foreach (var r in round.Director.Rivals) if (r != null && r.State == RivalState.Aiming && r.AimProgress > 0.82) danger = true;
 
+            if (round.Boss != null && (round.Boss.State == BossState.Burst || round.Boss.Charge > 0.75)) danger = true;
+
             var next = Choose(round);
             if (next.Kind != Target.Kind || next.Id != Target.Id) { Target = next; settle = 0; }
             var hasTarget = next.Kind != TargetKind.None;
@@ -57,6 +59,7 @@ namespace Tidewall.Rules
             }
             var boat = round.Boats.Active.Find(b => b.Hit == null && Math.Abs(b.X) < 24 && !(b.Type == BoatType.Ferry && b.Dropped));
             if (boat != null && (best < 0 || boat.Type != BoatType.Gold)) return ShotTarget.Boat(boat.Id);
+            if (best < 0 && round.Boss != null && round.Boss.Active && round.Boss.State != BossState.Arriving) return ShotTarget.Boss(HitZone.Body);
             return best >= 0 ? ShotTarget.Rival(best, HitZone.Head) : ShotTarget.None;
         }
     }

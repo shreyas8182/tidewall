@@ -6,7 +6,7 @@ namespace Tidewall.Rules
     public enum RivalState { Hidden, Rising, Aiming, Firing, Ducking, Down }
     public enum BoatType { Gold, Barge, Ferry }
     public enum HitZone { Body, Head, Shield }
-    public enum TargetKind { None, Rival, Boat }
+    public enum TargetKind { None, Rival, Boat, Boss }
 
     /// <summary>What the raycast under the crosshair found. The renderer works this out; the rules only see this.</summary>
     public readonly struct ShotTarget
@@ -21,6 +21,8 @@ namespace Tidewall.Rules
         public static ShotTarget None => default;
         public static ShotTarget Rival(int spot, HitZone zone) => new ShotTarget(TargetKind.Rival, spot, zone);
         public static ShotTarget Boat(int id) => new ShotTarget(TargetKind.Boat, id, default);
+        /// <summary>Head and Body are its captain. Shield is the boat itself.</summary>
+        public static ShotTarget Boss(HitZone zone) => new ShotTarget(TargetKind.Boss, 0, zone);
     }
 
     public enum EventType
@@ -28,6 +30,7 @@ namespace Tidewall.Rules
         Shot, DryFire, ReloadStart, ReloadDone, RivalSpawn, RivalAim, RivalFire, RivalHit, ShieldBlock,
         ComboReset, PlayerHit, BoatSpawn, BoatHit, FerryDrop, PhaseChange, FinalPhase, End,
         MoveStart, MoveDone, GrenadeThrow, WipeStart, WipeDone,
+        BossSpawn, BossAim, BossFire, BossHit, BossDown,
     }
 
     /// <summary>Something that happened during a step. Only the fields that suit the type are set.</summary>
