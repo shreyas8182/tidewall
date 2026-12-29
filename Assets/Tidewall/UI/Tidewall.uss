@@ -72,6 +72,7 @@
 .card .primary, .card .soft { align-self: flex-start; }
 .card.small { width: 330px; }
 .card.small .primary, .card.small .soft { align-self: stretch; margin: 6px 0 0 0; }
+.card.report { width: 420px; }
 .card .board { background-color: rgb(17, 43, 53); }
 .card .soft { background-color: rgb(29, 66, 79); }
 .card .soft:hover, .card .soft:focus { background-color: rgb(43, 92, 108); }

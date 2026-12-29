@@ -82,3 +82,10 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 
 - Claude Code, outside Rider: wrote `README.md`, `AI_SHOWCASE.md`, `Docs/SUBMISSION.md` and the next Rider task, `Docs/air-prompts/04-booth-report.md`.
 - The TNT stays at 5 hits or 2 grenades.
+
+## 29 December 2026: booth report, built in JetBrains Rider
+
+- Third task run in Rider's Claude Code session, from `Docs/air-prompts/04-booth-report.md`.
+- Built in Rider: `DayReport.cs` with 7 tests, saving each finished round in the day's totals, the "Today at the booth" screen (F9 on the title), and a paused round going back to the title after 60 idle seconds.
+- Reviewed outside Rider. No changes were needed.
+- Checked: rule tests 60 of 60, and in the Unity editor the empty report screen opened and an abandoned pause returned to the title with the sound back on. The totals with real rounds have only been checked by the tests.

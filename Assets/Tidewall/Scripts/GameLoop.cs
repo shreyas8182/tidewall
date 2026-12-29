@@ -9,11 +9,11 @@ namespace Tidewall.Game
     /// <summary>Runs the title demo, the round and the results, and turns keys, mouse and touch into rules input.</summary>
     public sealed class GameLoop : MonoBehaviour
     {
-        private const float HowToSeconds = 15, ResultsIdle = 60, MaxFrame = 0.1f;
+        private const float HowToSeconds = 15, ResultsIdle = 60, PauseIdle = 60, MaxFrame = 0.1f;
 
         private const string ViewKey = "tidewall.shoulder";
 
-        private enum State { Title, HowTo, Count, Play, Ending, Results }
+        private enum State { Title, HowTo, Count, Play, Ending, Results, Report }
 
         public RoundView view;
         public CameraRig rig;
@@ -29,7 +29,7 @@ namespace Tidewall.Game
         private VisualElement waitBar;
         private Vector2 aim;
         private double carry;
-        private float left, clock, cut;
+        private float left, clock, cut, pauseIdle;
         private int counted;
         private bool paused, savedView;
         private string initials = "";
@@ -111,6 +111,7 @@ namespace Tidewall.Game
         {
             if (paused || state != State.Play && state != State.Count) return;
             paused = true;
+            pauseIdle = 0;
             round.Player.SetPeek(false);
             AudioListener.pause = true;
             UnityEngine.Cursor.visible = true;
@@ -142,13 +143,24 @@ namespace Tidewall.Game
             } : (System.Action<string>)null, Restart, ShowTitle);
         }
 
+        private void ShowReport()
+        {
+            state = State.Report;
+            hud.Report(scores.Report, ShowTitle);
+        }
+
         private void OnApplicationFocus(bool focused) { if (!focused && hud != null) Pause(); }
 
         private void Update()
         {
             var dt = Mathf.Min(Time.deltaTime, MaxFrame);
             Keys();
-            if (paused) return;
+            if (paused)
+            {
+                if (Keyboard.current?.anyKey.isPressed == true || Pointer.current?.delta.ReadValue().sqrMagnitude > 0) pauseIdle = 0;
+                else if ((pauseIdle += dt) >= PauseIdle) { AudioListener.pause = false; ShowTitle(); }
+                return;
+            }
             switch (state)
             {
                 case State.Title: Demo(dt); break;
@@ -177,10 +189,11 @@ namespace Tidewall.Game
                     if (Keyboard.current?.anyKey.isPressed == true || Pointer.current?.delta.ReadValue().sqrMagnitude > 0) left = ResultsIdle;
                     if ((left -= dt) <= 0) ShowTitle(); // ready for the next person in line
                     break;
+                case State.Report: break;
             }
             if (state != State.Title) view.Aim = aim;
             view.Tick(dt, round);
-            if (state != State.Title && state != State.Results && state != State.HowTo) hud.Tick(round, aim, dt);
+            if (state != State.Title && state != State.Results && state != State.HowTo && state != State.Report) hud.Tick(round, aim, dt);
         }
 
         private void Play(float dt)
@@ -207,6 +220,7 @@ namespace Tidewall.Game
             var events = round.Drain();
             view.Handle(round, events);
             if (!round.Over) return;
+            scores.AddRound(round.Scoring.Score, round.Scoring.Accuracy, round.Boss != null, round.Boss != null && !round.Boss.Active, round.Boss != null && round.Boss.Blown);
             state = State.Ending;
             left = 1.7f;
             round.Player.SetPeek(false);
@@ -255,8 +269,13 @@ namespace Tidewall.Game
             if (k.escapeKey.wasPressedThisFrame)
             {
                 if (paused) Resume();
-                else if (state == State.HowTo || state == State.Results) ShowTitle();
+                else if (state == State.HowTo || state == State.Results || state == State.Report) ShowTitle();
                 else Pause();
+            }
+            if (k.f9Key.wasPressedThisFrame)
+            {
+                if (state == State.Title) ShowReport();
+                else if (state == State.Report) ShowTitle();
             }
             if (!k.spaceKey.wasPressedThisFrame && !k.enterKey.wasPressedThisFrame) return;
             if (state == State.Title) { sfx.Quiet = false; sfx.Play(Sound.Click); ShowHowTo(); }

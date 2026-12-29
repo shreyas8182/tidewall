@@ -433,6 +433,28 @@ namespace Tidewall.Game
             Press(card, "Quit to title", false, quit);
         }
 
+        public void Report(DayReport report, Action close)
+        {
+            var card = Add(Open("fill", "center", "dim"), "card", "report");
+            Text(card, "Today at the booth", "heading");
+            foreach (var (name, value) in new[]
+            {
+                ("Rounds played", report.RoundsFinished.ToString()),
+                ("Average score", Points(report.AverageScore)),
+                ("Best score", Points(report.BestScore)),
+                ("Average accuracy", $"{Math.Round(report.AverageAccuracy * 100)}%"),
+                ("Met the boss", report.RoundsMetBoss.ToString()),
+                ("Boss wins, captain", report.BossWinsCaptain.ToString()),
+                ("Boss wins, TNT", report.BossWinsTnt.ToString()),
+            })
+            {
+                var row = Add(card, "stat");
+                Text(row, name, "stat-name");
+                Text(row, value, "stat-value");
+            }
+            Press(card, "Close", true, close);
+        }
+
         /// <summary>Save is null when the score did not make the board, or is already saved.</summary>
         private double shownLost;
         private float penaltyAge = 9;

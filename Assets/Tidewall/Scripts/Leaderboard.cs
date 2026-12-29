@@ -21,21 +21,36 @@ namespace Tidewall.Game
             public string dailyDate = "";
             public string dailyInitials = "";
             public int dailyScore;
+            public string reportDate = "";
+            public int reportRounds;
+            public double reportAverageScore;
+            public int reportBestScore;
+            public double reportAverageAccuracy;
+            public int reportRoundsMetBoss;
+            public int reportBossWinsCaptain;
+            public int reportBossWinsTnt;
         }
 
         private Saved saved = new Saved();
         private DailyBest daily;
+        private DayReport report;
         public IReadOnlyList<Entry> Entries => saved.entries;
 
         /// <summary>Today's champion, or an empty one if no score has been saved yet today.</summary>
         public DailyBest Daily => daily.For(DateTime.Now.Date);
 
+        /// <summary>Today's booth totals, or an empty one if no round has finished yet today.</summary>
+        public DayReport Report => report.For(DateTime.Now.Date);
+
+        private static DateTime ParseDate(string text) => DateTime.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : DateTime.MinValue;
+
         public Leaderboard()
         {
             try { saved = JsonUtility.FromJson<Saved>(PlayerPrefs.GetString(Key, "{}")) ?? new Saved(); }
             catch (ArgumentException) { saved = new Saved(); }
-            var date = DateTime.TryParseExact(saved.dailyDate, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : DateTime.MinValue;
-            daily = new DailyBest(date, saved.dailyInitials, saved.dailyScore);
+            daily = new DailyBest(ParseDate(saved.dailyDate), saved.dailyInitials, saved.dailyScore);
+            report = new DayReport(ParseDate(saved.reportDate), saved.reportRounds, saved.reportAverageScore, saved.reportBestScore,
+                saved.reportAverageAccuracy, saved.reportRoundsMetBoss, saved.reportBossWinsCaptain, saved.reportBossWinsTnt);
         }
 
         public bool Qualifies(int score) => score > 0 && (saved.entries.Count < Size || score > saved.entries[saved.entries.Count - 1].score);
@@ -60,9 +75,29 @@ namespace Tidewall.Game
             saved.dailyDate = daily.Date.ToString(DateFormat, CultureInfo.InvariantCulture);
             saved.dailyInitials = daily.Initials;
             saved.dailyScore = daily.Score;
+            Persist();
+            return rank;
+        }
+
+        /// <summary>Adds one finished round to today's booth totals. metBoss is whether the gunboat came in; bossWon and byTnt only matter when it did.</summary>
+        public void AddRound(int score, double accuracy, bool metBoss, bool bossWon, bool byTnt)
+        {
+            report = report.Record(DateTime.Now.Date, score, accuracy, metBoss, bossWon, byTnt);
+            saved.reportDate = report.Date.ToString(DateFormat, CultureInfo.InvariantCulture);
+            saved.reportRounds = report.RoundsFinished;
+            saved.reportAverageScore = report.AverageScore;
+            saved.reportBestScore = report.BestScore;
+            saved.reportAverageAccuracy = report.AverageAccuracy;
+            saved.reportRoundsMetBoss = report.RoundsMetBoss;
+            saved.reportBossWinsCaptain = report.BossWinsCaptain;
+            saved.reportBossWinsTnt = report.BossWinsTnt;
+            Persist();
+        }
+
+        private void Persist()
+        {
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(saved));
             PlayerPrefs.Save();
-            return rank;
         }
 
         public static string Clean(string text) => new string((text ?? "").ToUpperInvariant().Where(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9').Take(3).ToArray());
