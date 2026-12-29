@@ -36,7 +36,7 @@ float3 TwSkyBase(float3 dir)
     c = lerp(c, zenith, smoothstep(0.10, 0.75, up));
 
     float3 warm = lerp(float3(1.0, 0.62, 0.28), float3(1.0, 0.36, 0.12), _TwDusk);
-    c += warm * (pow(towards, 6.0) * 0.28 + pow(towards, 40.0) * 0.55 + pow(towards, 400.0) * 1.4);
+    c += warm * (pow(towards, 6.0) * 0.20 + pow(towards, 40.0) * 0.32 + pow(towards, 400.0) * 1.1);
     return c;
 }
 

@@ -19,6 +19,7 @@ Shader "Tidewall/Lit"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        float4 _TwFill; // set by SkyLight.cs
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
         TEXTURE2D(_ArmMap); SAMPLER(sampler_ArmMap);
@@ -84,7 +85,9 @@ Shader "Tidewall/Lit"
                 s.smoothness = 1 - arm.g * _Roughness;
                 s.metallic = arm.b * _Metallic;
                 s.normalTS = bump;
-                s.emission = _EmissionColor.rgb;
+                // Soft cool light from behind the player, so rivals read clearly against the low sun.
+                float fill = saturate(dot(input.normalWS, normalize(float3(-0.35, 0.45, -0.82))) * 0.75 + 0.25);
+                s.emission = _EmissionColor.rgb + s.albedo * (1 - s.metallic * 0.6) * _TwFill.rgb * fill * s.occlusion;
                 s.alpha = 1;
 
                 half4 c = UniversalFragmentPBR(input, s);

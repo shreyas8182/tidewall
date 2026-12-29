@@ -46,7 +46,8 @@ Shader "Tidewall/Ocean"
                 float3 bounce = reflect(-view, normal);
                 bounce.y = abs(bounce.y) + 0.02;
                 float3 sky = TwSkyBase(normalize(bounce));
-                float fresnel = 0.03 + 0.97 * pow(1.0 - saturate(dot(normal, view)), 4.0);
+                sky = sky / (1.0 + dot(sky, 0.333) * 0.55) * 0.8;
+                float fresnel = 0.03 + 0.97 * pow(1.0 - saturate(dot(normal, view)), 4.6) * 0.86;
 
                 float3 deep = lerp(float3(0.010, 0.075, 0.095), float3(0.018, 0.035, 0.070), _TwDusk);
                 float3 scatter = lerp(float3(0.03, 0.17, 0.17), float3(0.10, 0.07, 0.09), _TwDusk) * saturate(n.x + n.y + 0.45) * 0.8;

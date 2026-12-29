@@ -13,7 +13,7 @@ namespace Tidewall.Game
 
         private float current = -1;
         private static readonly int SunId = Shader.PropertyToID("_TwSunDirection"), DuskId = Shader.PropertyToID("_TwDusk"),
-            PierId = Shader.PropertyToID("_TwPier"), Emission = Shader.PropertyToID("_EmissionColor");
+            PierId = Shader.PropertyToID("_TwPier"), Emission = Shader.PropertyToID("_EmissionColor"), FillId = Shader.PropertyToID("_TwFill");
 
         private void OnEnable()
         {
@@ -36,6 +36,7 @@ namespace Tidewall.Game
             sun.transform.rotation = Quaternion.LookRotation(-new Vector3(direction.x, Mathf.Max(direction.y, 0.3f), direction.z));
             sun.color = Color.Lerp(World.Hex(0xffc58a), World.Hex(0xff7a3c), dusk);
             sun.intensity = Mathf.Lerp(2.6f, 2.3f, dusk);
+            Shader.SetGlobalVector(FillId, Color.Lerp(new Color(0.62f, 0.70f, 0.86f), new Color(0.52f, 0.42f, 0.66f), dusk));
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.62f, 0.70f, 0.88f), new Color(0.52f, 0.43f, 0.66f), dusk);
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.60f, 0.58f, 0.62f), new Color(0.50f, 0.37f, 0.46f), dusk);
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.36f, 0.29f, 0.25f), new Color(0.28f, 0.19f, 0.20f), dusk);
