@@ -29,11 +29,17 @@ namespace Tidewall.Game
             public int reportRoundsMetBoss;
             public int reportBossWinsCaptain;
             public int reportBossWinsTnt;
+            public string recordsDate = "";
+            /// <summary>0 means no reaction record yet; DayRecords uses PositiveInfinity for that, which JsonUtility cannot round-trip.</summary>
+            public double recordsReaction;
+            public double recordsAccuracy;
+            public int recordsCombo;
         }
 
         private Saved saved = new Saved();
         private DailyBest daily;
         private DayReport report;
+        private DayRecords records;
         public IReadOnlyList<Entry> Entries => saved.entries;
 
         /// <summary>Today's champion, or an empty one if no score has been saved yet today.</summary>
@@ -41,6 +47,9 @@ namespace Tidewall.Game
 
         /// <summary>Today's booth totals, or an empty one if no round has finished yet today.</summary>
         public DayReport Report => report.For(DateTime.Now.Date);
+
+        /// <summary>Today's skill records, or empty ones if no round has finished yet today.</summary>
+        public DayRecords Records => records.For(DateTime.Now.Date);
 
         private static DateTime ParseDate(string text) => DateTime.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : DateTime.MinValue;
 
@@ -51,6 +60,8 @@ namespace Tidewall.Game
             daily = new DailyBest(ParseDate(saved.dailyDate), saved.dailyInitials, saved.dailyScore);
             report = new DayReport(ParseDate(saved.reportDate), saved.reportRounds, saved.reportAverageScore, saved.reportBestScore,
                 saved.reportAverageAccuracy, saved.reportRoundsMetBoss, saved.reportBossWinsCaptain, saved.reportBossWinsTnt);
+            records = new DayRecords(ParseDate(saved.recordsDate), saved.recordsReaction > 0 ? saved.recordsReaction : double.PositiveInfinity,
+                saved.recordsAccuracy, saved.recordsCombo);
         }
 
         public bool Qualifies(int score) => score > 0 && (saved.entries.Count < Size || score > saved.entries[saved.entries.Count - 1].score);
@@ -91,6 +102,21 @@ namespace Tidewall.Game
             saved.reportRoundsMetBoss = report.RoundsMetBoss;
             saved.reportBossWinsCaptain = report.BossWinsCaptain;
             saved.reportBossWinsTnt = report.BossWinsTnt;
+            Persist();
+        }
+
+        /// <summary>Which of today's three records this round's numbers would break.</summary>
+        public BrokenRecords RecordsBeaten(int shots, double accuracy, int reactionsTimed, double bestReaction, int bestStreak) =>
+            records.Breaks(DateTime.Now.Date, shots, accuracy, reactionsTimed, bestReaction, bestStreak);
+
+        /// <summary>Saves this round's numbers against today's records.</summary>
+        public void AddRecords(int shots, double accuracy, int reactionsTimed, double bestReaction, int bestStreak)
+        {
+            records = records.Record(DateTime.Now.Date, shots, accuracy, reactionsTimed, bestReaction, bestStreak);
+            saved.recordsDate = records.Date.ToString(DateFormat, CultureInfo.InvariantCulture);
+            saved.recordsReaction = records.HasReaction ? records.FastestReaction : 0;
+            saved.recordsAccuracy = records.BestAccuracy;
+            saved.recordsCombo = records.LongestCombo;
             Persist();
         }
 

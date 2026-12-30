@@ -33,6 +33,7 @@ namespace Tidewall.Game
         private int counted;
         private bool paused, savedView;
         private string initials = "";
+        private BrokenRecords broken;
 
         private void Start()
         {
@@ -134,7 +135,7 @@ namespace Tidewall.Game
             UnityEngine.Cursor.visible = true;
             hud.ShowRound(false);
             sfx.Music(0);
-            hud.Results(round, scores, rank, champion, initials, ask ? name =>
+            hud.Results(round, scores, rank, champion, broken, initials, ask ? name =>
             {
                 initials = Leaderboard.Clean(name);
                 sfx.Play(Sound.Gold);
@@ -225,7 +226,10 @@ namespace Tidewall.Game
             var events = round.Drain();
             view.Handle(round, events);
             if (!round.Over) return;
-            scores.AddRound(round.Scoring.Score, round.Scoring.Accuracy, round.Boss != null, round.Boss != null && round.Boss.CaptainOut, round.Boss != null && round.Boss.Blown);
+            var s = round.Scoring;
+            broken = scores.RecordsBeaten(s.Shots, s.Accuracy, s.Reactions, s.BestReaction, s.BestStreak);
+            scores.AddRecords(s.Shots, s.Accuracy, s.Reactions, s.BestReaction, s.BestStreak);
+            scores.AddRound(s.Score, s.Accuracy, round.Boss != null, round.Boss != null && round.Boss.CaptainOut, round.Boss != null && round.Boss.Blown);
             state = State.Ending;
             left = 1.7f;
             round.Player.SetPeek(false);

@@ -1,6 +1,6 @@
 # How Tidewall was built with JetBrains Rider and AI
 
-Most of Tidewall was written by Claude Code from my ideas and feedback. Four features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
+Most of Tidewall was written by Claude Code from my ideas and feedback. Five features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
 
 ## The way of working
 
@@ -39,6 +39,14 @@ The results screen showed numbers but gave no advice. One short tip gives the ne
 - **Task:** [`05-coach-tip.md`](Docs/air-prompts/05-coach-tip.md)
 - **Result:** `Coach.cs`, 13 tests, and one "Next time" tip on the results screen
 - **Review:** three tips did not match how the game works, such as telling a player who had thrown a grenade to try one. Fixed outside Rider, with 2 more tests
+
+## Built in Rider: skill records of the day
+
+Only one person can be today's champion. Three daily records give everyone else something to beat.
+
+- **Task:** [`06-skill-records.md`](Docs/air-prompts/06-skill-records.md)
+- **Result:** `DayRecords.cs`, 19 tests, saving, a title board that takes turns, and "Record today" marks on the results screen
+- **Review:** a lucky shot could set a reaction record nobody could beat. Fixed outside Rider, with 1 more test
 
 ## What helped
 

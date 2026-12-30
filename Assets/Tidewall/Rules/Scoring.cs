@@ -30,8 +30,12 @@ namespace Tidewall.Rules
             return Flat((int)Math.Floor(worth * Multiplier + 0.5) + (risk ? Config.Score.Risk : 0));
         }
 
+        /// <summary>Nobody reacts faster than this. A quicker hit was already on its way, and would be an unbeatable record.</summary>
+        public const double FastestHuman = 0.1;
+
         public void React(double seconds)
         {
+            if (seconds < FastestHuman) return;
             BestReaction = Reactions == 0 ? seconds : Math.Min(BestReaction, seconds);
             Reactions++;
             reactionTotal += seconds;

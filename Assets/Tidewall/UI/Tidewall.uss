@@ -67,6 +67,7 @@
 .board-row.me { background-color: rgb(13, 127, 138); }
 .board-rank { width: 34px; }
 .board-name { flex-grow: 1; }
+.board-swap { height: 330px; overflow: hidden; }
 
 .card { width: 860px; padding: 26px 34px 30px 34px; border-radius: 12px; background-color: rgba(8, 26, 33, 0.985); }
 .card .primary, .card .soft { align-self: flex-start; }
@@ -90,6 +91,7 @@
 .tip { margin: 2px 0 14px 0; }
 .tip-label { font-size: 15px; color: rgb(94, 226, 233); margin-bottom: 2px; }
 .stat { flex-direction: row; justify-content: space-between; padding: 3px 0; border-bottom-width: 1px; border-bottom-color: rgba(255, 255, 255, 0.1); }
+.record-tag { margin-left: 8px; padding: 1px 7px 2px 7px; border-radius: 4px; font-size: 13px; color: rgb(33, 20, 4); background-color: rgb(255, 201, 77); }
 .ask { margin: 16px 0 6px 0; }
 .buttons { margin-top: 22px; }
 .initials { width: 110px; margin: 0 10px 0 0; font-size: 28px; }

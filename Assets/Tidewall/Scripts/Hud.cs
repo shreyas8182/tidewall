@@ -357,9 +357,8 @@ namespace Tidewall.Game
             return Add(screen, classes);
         }
 
-        private static void Board(VisualElement parent, Leaderboard board, int mine)
+        private static void DailyRow(VisualElement box, Leaderboard board)
         {
-            var box = Add(parent, "board");
             var champ = board.Daily;
             var daily = Add(box, "daily");
             if (champ.HasChampion)
@@ -372,10 +371,14 @@ namespace Tidewall.Game
                 daily.AddToClassList("none");
                 Text(daily, "No champion yet today", "daily-label");
             }
-            Text(box, "Top ten", "heading");
+        }
+
+        private static void TopTenRows(VisualElement parent, Leaderboard board, int mine)
+        {
+            Text(parent, "Top ten", "heading");
             for (var i = 0; i < Leaderboard.Size; i++)
             {
-                var row = Add(box, "board-row");
+                var row = Add(parent, "board-row");
                 var filled = i < board.Entries.Count;
                 if (!filled) row.AddToClassList("none");
                 if (mine == i + 1) row.AddToClassList("me");
@@ -383,6 +386,30 @@ namespace Tidewall.Game
                 Text(row, filled ? board.Entries[i].initials : "---", "board-name");
                 Text(row, filled ? Points(board.Entries[i].score) : "0", "board-score");
             }
+        }
+
+        private static void RecordRows(VisualElement parent, DayRecords records)
+        {
+            Text(parent, "Today's records", "heading");
+            foreach (var (name, has, value) in new[]
+            {
+                ("Fastest reaction", records.HasReaction, records.FastestReaction.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s"),
+                ("Best accuracy", records.HasAccuracy, Math.Round(records.BestAccuracy * 100) + "%"),
+                ("Longest combo", records.HasCombo, records.LongestCombo + " in a row"),
+            })
+            {
+                var row = Add(parent, "board-row");
+                if (!has) row.AddToClassList("none");
+                Text(row, name, "board-name");
+                Text(row, has ? value : "---", "board-score");
+            }
+        }
+
+        private static void Board(VisualElement parent, Leaderboard board, int mine)
+        {
+            var box = Add(parent, "board");
+            DailyRow(box, board);
+            TopTenRows(box, board, mine);
         }
 
         public void Title(Leaderboard board, Action play, Action fullScreen)
@@ -401,7 +428,18 @@ namespace Tidewall.Game
                 Text(pair, key, "key");
                 Text(pair, use, "key-use");
             }
-            Board(s, board, 0);
+
+            var box = Add(s, "board");
+            DailyRow(box, board);
+            var swap = Add(box, "board-swap");
+            TopTenRows(swap, board, 0);
+            var showingRecords = false;
+            swap.schedule.Execute(() =>
+            {
+                showingRecords = !showingRecords;
+                swap.Clear();
+                if (showingRecords) RecordRows(swap, board.Records); else TopTenRows(swap, board, 0);
+            }).Every(8000).StartingIn(8000);
         }
 
         /// <summary>Returns the bar that shows how long is left before the round starts by itself.</summary>
@@ -505,7 +543,7 @@ namespace Tidewall.Game
             };
         }
 
-        public void Results(Round r, Leaderboard board, int rank, bool champion, string initials, Action<string> save, Action again, Action title)
+        public void Results(Round r, Leaderboard board, int rank, bool champion, BrokenRecords broken, string initials, Action<string> save, Action again, Action title)
         {
             var card = Add(Open("fill", "center", "dim"), "card", "results");
             var left = Add(card, "results-left");
@@ -524,19 +562,21 @@ namespace Tidewall.Game
             Text(tip, Coach.Tip(Summarize(r)), "body");
             string Seconds(double t) => t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s";
             var taken = (int)Math.Round(r.TimeLost / Config.Timing.HitPenalty);
-            foreach (var (name, value) in new[]
+            foreach (var (name, value, record) in new[]
             {
-                ("Accuracy", $"{Math.Round(s.Accuracy * 100)}% ({s.Hits} of {s.Shots})"), ("Headshots", s.Headshots.ToString()),
-                ("Reaction time", s.Reactions == 0 ? "No hits to time" : $"{Seconds(s.AverageReaction)} average, {Seconds(s.BestReaction)} best"),
-                ("Rivals out", s.RivalsOut.ToString()), ("Best combo", $"{s.BestStreak} in a row"),
-                ("Hits taken", taken == 0 ? "None" : $"{taken}, cost {r.TimeLost:0} seconds"),
-                ("Final boss", r.Boss == null ? "Not reached" : !r.Boss.CaptainOut ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"{(r.Boss.Blown ? "Blown up" : "Captain out")} in {(r.Boss.Blown ? r.Boss.DownAfter : r.Boss.CaptainAfter).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s"),
-                ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it"),
+                ("Accuracy", $"{Math.Round(s.Accuracy * 100)}% ({s.Hits} of {s.Shots})", broken.Accuracy), ("Headshots", s.Headshots.ToString(), false),
+                ("Reaction time", s.Reactions == 0 ? "No hits to time" : $"{Seconds(s.AverageReaction)} average, {Seconds(s.BestReaction)} best", broken.Reaction),
+                ("Rivals out", s.RivalsOut.ToString(), false), ("Best combo", $"{s.BestStreak} in a row", broken.Combo),
+                ("Hits taken", taken == 0 ? "None" : $"{taken}, cost {r.TimeLost:0} seconds", false),
+                ("Final boss", r.Boss == null ? "Not reached" : !r.Boss.CaptainOut ? $"{100 - 100 * r.Boss.Health / Config.Boss.Health}% damage" : $"{(r.Boss.Blown ? "Blown up" : "Captain out")} in {(r.Boss.Blown ? r.Boss.DownAfter : r.Boss.CaptainAfter).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s", false),
+                ("Health bonus", r.Survived ? "+" + Points(s.HealthBonus) : "None, survive to earn it", false),
             })
             {
                 var row = Add(left, "stat");
                 Text(row, name, "stat-name");
-                Text(row, value, "stat-value");
+                var right = Add(row, "row");
+                Text(right, value, "stat-value");
+                if (record) Text(right, "Record today", "record-tag");
             }
             if (save != null)
             {

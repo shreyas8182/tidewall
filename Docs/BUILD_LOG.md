@@ -133,3 +133,10 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Reviewed outside Rider by Claude Code, which changed three things. The headshot tip said one hit always wins, but shields take two. The wipe tip could go to a player who was never hit. A player who threw one grenade early could be told to try one, because new walls hand out more, so throws are now counted. Two tests were added.
 - Checked: 81 of 81 rule tests, and the results screen in the Unity editor with the initials box open. Not checked: the web build, and tips after rounds played by a person.
 - I then played a full round in Unity and said it felt smooth.
+
+## 29 December 2026: skill records of the day, built in JetBrains Rider
+
+- Fifth feature built in Rider's Claude Code session, from `Docs/air-prompts/06-skill-records.md`.
+- Built in Rider: `DayRecords.cs` with 19 tests, saving, a title board that swaps between the top ten and today's records, and gold "Record today" marks on the results screen.
+- Reviewed outside Rider by Claude Code, which changed one thing. A shot fired just as a rival appeared could count as a reaction of a few hundredths of a second, a record nobody could beat. Hits under 0.1 seconds are no longer timed. One test was added.
+- Checked: 101 of 101 rule tests. In the Unity editor, the title board swapped by itself at the same size, and the results screen fitted with three marks and the initials box open, using made-up numbers. Not checked: the web build, and records set by a person.
