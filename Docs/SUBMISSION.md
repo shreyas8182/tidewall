@@ -31,20 +31,9 @@ The rules are plain C# with no Unity code. That made it possible to test them (1
 
 Each change was tested, played and logged, including what was not checked.
 
-## Video plan, 2 minutes 30 seconds
+## Video
 
-Use only the game's own music and sound. Keep browser tabs, app icons and other logos out of the shot.
-
-| Time | Show | Say |
-| --- | --- | --- |
-| 0:00 to 0:10 | The ship blowing up | "This is Tidewall. You have 90 seconds." |
-| 0:10 to 0:25 | Title screen playing by itself | Booth games need to be quick, clear and worth a second try |
-| 0:25 to 1:35 | Most of one round: peek, grenade, roll, boss, TNT | Explain each part as it happens |
-| 1:35 to 1:50 | Results and today's champion | Every day has its own race |
-| 1:50 to 2:15 | Rider: a task file, the code, the tests | What was built in Rider, and how it was reviewed |
-| 2:15 to 2:30 | Title screen | Who it is for and where to play |
-
-JetBrains and Cloud9 names or logos in the video need permission. Showing Rider's window is needed as evidence, so check the hackathon's discussion page first.
+The script, shot list and checks are in [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md).
 
 ## Still to do
 
