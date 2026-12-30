@@ -1,6 +1,6 @@
 # How Tidewall was built with JetBrains Rider and AI
 
-Most of Tidewall was written by Claude Code from my ideas and feedback. Six features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
+Most of Tidewall was written by Claude Code from my ideas and feedback. Seven features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
 
 ## The way of working
 
@@ -55,6 +55,14 @@ The game went online, but every browser keeps its own scores, so friends could n
 - **Task:** [`07-beat-my-score.md`](Docs/air-prompts/07-beat-my-score.md)
 - **Result:** `Challenge.cs`, 15 tests, a "Challenge a friend" button that copies the link, and the score to beat on the title, in the round and on the results
 - **Review:** an address with its parts in an odd order was misread, and the "Link copied" note would have pushed the results off a small screen. Fixed outside Rider, with 1 more test
+
+## Built in Rider: your play style
+
+At an esports event, people want to know what kind of player they are. The results screen now names a play style from three skills: Aim, Speed and Nerve.
+
+- **Task:** [`08-play-style.md`](Docs/air-prompts/08-play-style.md)
+- **Result:** `PlayStyle.cs`, 18 tests, and the style with three bars under the top ten
+- **Review:** full marks for Speed needed a reaction time of zero, so almost nobody could be an "Entry". Fixed outside Rider, with 1 more test
 
 ## What helped
 

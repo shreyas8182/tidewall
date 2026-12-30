@@ -170,3 +170,11 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Fixed in review, outside Rider: a "?" after the "#" in an address was read as a challenge (1 more test), the copied note now sits beside the button so the results still fit at 1280 x 720, and the title line is larger.
 - Checked: 118 rule tests; rounds played by a script in Chrome from challenge links, won and missed; the link copied; a browser that refuses to copy shows the link instead.
 - Not checked: Safari, Firefox and phones.
+
+## Your play style, built in Rider
+
+- Seventh feature built in Rider's Claude Code session, from `Docs/air-prompts/08-play-style.md`. It kept to its file list and did not commit.
+- Added: `PlayStyle.cs` with 18 tests, and the style with three skill bars on the results screen.
+- Fixed in review, outside Rider: Speed gave full marks only for a reaction time of zero, so quick players came out as Sniper or Anchor instead of Entry. Full marks are now at 0.5 seconds on average (1 more test).
+- Checked: 136 rule tests; a round played by a script in Chrome, with the results at 1280 x 720 before and after saving initials.
+- Not checked: how often real players get each style. A splatted player always shows 0 for Nerve.

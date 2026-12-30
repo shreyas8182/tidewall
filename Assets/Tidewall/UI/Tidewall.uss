@@ -9,7 +9,7 @@
 .top-left { position: absolute; left: 30px; top: 22px; }
 .pip { width: 34px; height: 10px; margin-right: 5px; border-radius: 2px; background-color: rgb(255, 90, 66); transition: background-color 0.25s, scale 0.25s; }
 .pip.off { background-color: rgba(11, 27, 34, 0.6); scale: 1 0.6; }
-.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key, .item-count, .daily-value {
+.score, .final, .timer, .multiplier, .callout, .count, .pop, .logo, .heading, .primary, .soft, .peek, .step-title, .alert-title, .ammo-text, .board-name, .board-score, .final, .stat-value, .key, .item-count, .daily-value, .style-name, .skill-value {
     -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf");
 }
 .score { font-size: 46px; margin-top: 2px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
@@ -71,6 +71,14 @@
 .board-rank { width: 34px; }
 .board-name { flex-grow: 1; }
 .board-swap { height: 330px; overflow: hidden; }
+.play-style { margin-top: 14px; padding-top: 12px; border-top-width: 1px; border-top-color: rgba(255, 255, 255, 0.12); }
+.style-name { font-size: 23px; color: rgb(255, 201, 77); margin-bottom: 2px; }
+.skill { flex-direction: row; align-items: center; margin-top: 7px; }
+.skill-name { width: 50px; font-size: 15px; color: rgb(170, 184, 190); }
+.skill-bar { flex-grow: 1; height: 8px; margin: 0 8px; border-radius: 4px; background-color: rgba(11, 27, 34, 0.6); overflow: hidden; }
+.skill-bar.none { opacity: 0.4; }
+.skill-fill { height: 8px; border-radius: 4px; background-color: rgb(20, 210, 220); }
+.skill-value { width: 26px; font-size: 15px; -unity-text-align: middle-right; }
 
 .card { width: 860px; padding: 26px 34px 30px 34px; border-radius: 12px; background-color: rgba(8, 26, 33, 0.985); }
 .card .primary, .card .soft { align-self: flex-start; }

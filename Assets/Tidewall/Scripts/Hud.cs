@@ -421,11 +421,34 @@ namespace Tidewall.Game
             }
         }
 
-        private static void Board(VisualElement parent, Leaderboard board, int mine)
+        private static void SkillBar(VisualElement parent, string name, Skill skill)
+        {
+            var row = Add(parent, "skill");
+            Text(row, name, "skill-name");
+            var bar = Add(row, "skill-bar");
+            if (!skill.Known) bar.AddToClassList("none");
+            var fill = Add(bar, "skill-fill");
+            fill.style.width = Length.Percent(skill.Known ? skill.Value : 0);
+            Text(row, skill.Known ? skill.Value.ToString() : "-", "skill-value");
+        }
+
+        private static void PlayStyleBox(VisualElement box, PlayStyle style)
+        {
+            var section = Add(box, "play-style");
+            Text(section, "Your play style", "heading");
+            Text(section, style.Name, "style-name");
+            Text(section, style.Line, "body");
+            SkillBar(section, "Aim", style.Aim);
+            SkillBar(section, "Speed", style.Speed);
+            SkillBar(section, "Nerve", style.Nerve);
+        }
+
+        private static void Board(VisualElement parent, Leaderboard board, int mine, PlayStyle style)
         {
             var box = Add(parent, "board");
             DailyRow(box, board);
             TopTenRows(box, board, mine);
+            PlayStyleBox(box, style);
         }
 
         public void Title(Leaderboard board, Challenge challenge, Action play, Action fullScreen)
@@ -641,7 +664,7 @@ namespace Tidewall.Game
             var buttons = Add(left, "row", "buttons");
             Press(buttons, "Play again", save == null, again);
             Press(buttons, "Title screen", false, title);
-            Board(card, board, rank);
+            Board(card, board, rank, PlayStyle.Of(Summarize(r)));
         }
     }
 }
