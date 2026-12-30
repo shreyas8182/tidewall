@@ -87,6 +87,8 @@
 .results { flex-direction: row; justify-content: space-between; }
 .results-left { width: 440px; }
 .final { font-size: 82px; margin: -8px 0 6px 0; color: rgb(255, 201, 77); }
+.tip { margin: 2px 0 14px 0; }
+.tip-label { font-size: 15px; color: rgb(94, 226, 233); margin-bottom: 2px; }
 .stat { flex-direction: row; justify-content: space-between; padding: 3px 0; border-bottom-width: 1px; border-bottom-color: rgba(255, 255, 255, 0.1); }
 .ask { margin: 16px 0 6px 0; }
 .buttons { margin-top: 22px; }

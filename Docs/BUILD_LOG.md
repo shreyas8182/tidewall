@@ -125,3 +125,10 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Unity crashed once. The fault was in a measuring script outside the project, not in the game. That script is no longer used.
 - Checked: 66 of 66 rule tests. A scripted boss fight in the editor at 1920 x 1080 ran at 60 pictures a second in the typical frame. Earlier runs on the same day had freezes of 0.5 to 2.7 seconds at varying moments. The last run had none that long; its worst was 0.44 seconds. The cause was not found. The computer was short of memory at the time.
 - Not checked: the web build with these changes, and play by a person.
+
+## 29 December 2026: a tip after every round, built in JetBrains Rider
+
+- Fourth feature built in Rider's Claude Code session, from `Docs/air-prompts/05-coach-tip.md`.
+- Built in Rider: `Coach.cs` with 13 tests, and the "Next time" tip under the rank on the results screen. It picks one tip from how the round went, starting with ducking.
+- Reviewed outside Rider by Claude Code, which changed three things. The headshot tip said one hit always wins, but shields take two. The wipe tip could go to a player who was never hit. A player who threw one grenade early could be told to try one, because new walls hand out more, so throws are now counted. Two tests were added.
+- Checked: 81 of 81 rule tests, and the results screen in the Unity editor with the initials box open. Not checked: the web build, and tips after rounds played by a person.

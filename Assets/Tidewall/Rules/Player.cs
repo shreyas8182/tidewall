@@ -14,6 +14,8 @@ namespace Tidewall.Rules
         public double ReloadLeft { get; private set; }
 
         public int Grenades = Config.Player.Grenades;
+        /// <summary>Counted apart, because every new wall hands out another grenade.</summary>
+        public int Thrown { get; private set; }
         /// <summary>Each one wipes paint off, which gives health back.</summary>
         public int Wipes = Config.Player.Wipes;
         public double WipeLeft { get; private set; }
@@ -66,6 +68,7 @@ namespace Tidewall.Rules
             if (Running || Wiping || Grenades == 0 || throwCooldown > 0) return false;
             throwCooldown = Config.Player.ThrowInterval;
             Grenades--;
+            Thrown++;
             emit(new GameEvent { Type = EventType.GrenadeThrow });
             return true;
         }

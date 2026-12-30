@@ -1,6 +1,6 @@
 # How Tidewall was built with JetBrains Rider and AI
 
-Most of Tidewall was written by Claude Code from my ideas and feedback. Three features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
+Most of Tidewall was written by Claude Code from my ideas and feedback. Four features were built inside JetBrains Rider, with Claude Code running in Rider's session window. This page keeps the two apart. The full record is in [`Docs/BUILD_LOG.md`](Docs/BUILD_LOG.md).
 
 ## The way of working
 
@@ -31,6 +31,14 @@ Whoever runs the booth wants to know how the day is going, and an abandoned roun
 
 - **Task:** [`04-booth-report.md`](Docs/air-prompts/04-booth-report.md)
 - **Result:** `DayReport.cs`, 7 tests, a totals screen on F9, and a paused round that returns to the title by itself
+
+## Built in Rider: a tip after every round
+
+The results screen showed numbers but gave no advice. One short tip gives the next try a goal.
+
+- **Task:** [`05-coach-tip.md`](Docs/air-prompts/05-coach-tip.md)
+- **Result:** `Coach.cs`, 13 tests, and one "Next time" tip on the results screen
+- **Review:** three tips did not match how the game works, such as telling a player who had thrown a grenade to try one. Fixed outside Rider, with 2 more tests
 
 ## What helped
 

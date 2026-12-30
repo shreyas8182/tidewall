@@ -486,6 +486,25 @@ namespace Tidewall.Game
             }
         }
 
+        /// <summary>Pulls the few numbers Coach needs out of a finished round.</summary>
+        private static RoundSummary Summarize(Round r)
+        {
+            var s = r.Scoring;
+            var p = r.Player;
+            return new RoundSummary
+            {
+                Survived = r.Survived,
+                HitsTaken = (int)Math.Round(r.TimeLost / Config.Timing.HitPenalty),
+                Shots = s.Shots, Hits = s.Hits, Headshots = s.Headshots,
+                Reactions = s.Reactions, AverageReaction = s.AverageReaction,
+                MetBoss = r.Boss != null,
+                CaptainBeaten = r.Boss != null && r.Boss.CaptainOut,
+                ShipBlown = r.Boss != null && r.Boss.Blown,
+                GrenadesUnused = p.Thrown == 0,
+                WipesUnused = p.Wipes >= Config.Player.Wipes,
+            };
+        }
+
         public void Results(Round r, Leaderboard board, int rank, bool champion, string initials, Action<string> save, Action again, Action title)
         {
             var card = Add(Open("fill", "center", "dim"), "card", "results");
@@ -500,6 +519,9 @@ namespace Tidewall.Game
             var about = Add(badge, "rank-about");
             Text(about, "Rank", "stat-name");
             Text(about, grade.Title, "stat-value");
+            var tip = Add(left, "tip");
+            Text(tip, "Next time", "tip-label");
+            Text(tip, Coach.Tip(Summarize(r)), "body");
             string Seconds(double t) => t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s";
             var taken = (int)Math.Round(r.TimeLost / Config.Timing.HitPenalty);
             foreach (var (name, value) in new[]
