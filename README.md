@@ -4,7 +4,7 @@ A 90-second paintball cover shooter for an event booth, made in Unity. Duck behi
 
 Built for the Cloud9 x JetBrains Sky's the Limit Hackathon 2026, Category 3: Event Mini Game.
 
-- Play it: _demo link goes here_
+- Play it: **https://shreyas8182.github.io/tidewall/** (Chrome or Edge on a computer)
 - Video: _YouTube link goes here_
 
 ## How to play
