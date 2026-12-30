@@ -132,3 +132,4 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Built in Rider: `Coach.cs` with 13 tests, and the "Next time" tip under the rank on the results screen. It picks one tip from how the round went, starting with ducking.
 - Reviewed outside Rider by Claude Code, which changed three things. The headshot tip said one hit always wins, but shields take two. The wipe tip could go to a player who was never hit. A player who threw one grenade early could be told to try one, because new walls hand out more, so throws are now counted. Two tests were added.
 - Checked: 81 of 81 rule tests, and the results screen in the Unity editor with the initials box open. Not checked: the web build, and tips after rounds played by a person.
+- I then played a full round in Unity and said it felt smooth.
