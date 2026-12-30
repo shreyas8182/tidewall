@@ -149,3 +149,4 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Added `Tools/publish-web.sh`, which puts the web build on the `gh-pages` branch, and questions for testers in `README.md`. Unity's own command-line help files are no longer in the repository.
 - Checked: 102 of 102 rule tests, and the ship blast in the Unity editor. In a web build with the same rules, scripted rounds with real page input showed the turret, boss, results and tips, 45 to 73 pictures a second, sound at a healthy level, initials typed and saved, and no requests to other sites.
 - Not checked: the ship blast in the web build (the script reached 89% of the captain's health), other computers and browsers, and phones.
+- The final web build then ran one more scripted round with Unity closed: 74 to 105 pictures a second and no errors.
