@@ -34,6 +34,7 @@ namespace Tidewall.Game
         private bool paused, savedView;
         private string initials = "";
         private BrokenRecords broken;
+        private Challenge challenge;
 
         private void Start()
         {
@@ -41,6 +42,7 @@ namespace Tidewall.Game
             hud = new Hud(document.rootVisualElement, visorSplats);
             view.Init(hud, sfx);
             savedView = PlayerPrefs.GetInt(ViewKey, 1) == 1;
+            challenge = Challenge.From(ShareLink.Address());
             ShowTitle();
         }
 
@@ -52,7 +54,7 @@ namespace Tidewall.Game
             paused = false;
             NewDemo();
             hud.ShowRound(false);
-            hud.Title(scores, () => { sfx.Quiet = false; sfx.Play(Sound.Click); ShowHowTo(); }, () => Screen.fullScreen = !Screen.fullScreen);
+            hud.Title(scores, challenge, () => { sfx.Quiet = false; sfx.Play(Sound.Click); ShowHowTo(); }, () => Screen.fullScreen = !Screen.fullScreen);
             rig.ShakeScale = 0.4f;
             rig.Third = true;
             sfx.Quiet = false;
@@ -86,6 +88,7 @@ namespace Tidewall.Game
             aim = Vector2.zero;
             view.ResetView();
             hud.ResetRound();
+            hud.SetChallenge(challenge);
             rig.ShakeScale = 1;
             rig.Third = savedView;
             sfx.Quiet = false;
@@ -135,7 +138,7 @@ namespace Tidewall.Game
             UnityEngine.Cursor.visible = true;
             hud.ShowRound(false);
             sfx.Music(0);
-            hud.Results(round, scores, rank, champion, broken, initials, ask ? name =>
+            hud.Results(round, scores, rank, champion, broken, challenge, initials, ask ? name =>
             {
                 initials = Leaderboard.Clean(name);
                 sfx.Play(Sound.Gold);

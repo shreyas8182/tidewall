@@ -157,8 +157,16 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Written by Claude Code, outside Rider.
 - Measured in Chrome at 1920 x 1080: the processor needed about 1 ms a frame, the graphics chip about 10 ms, on an Apple M5. A laptop's built-in graphics would need several times longer.
 - Cause: Unity's soft shadow filter runs very slowly in browsers, at every quality setting. It took about three quarters of the frame.
-- Fix: `TidewallShadow.hlsl`, the same 16-sample filter written without arrays. Same soft edges. In back-to-back runs the full picture went from 45 to 122 to 126 frames a second.
+- Fix: `TidewallShadow.hlsl`, the same 16-sample filter written without arrays. Same soft edges. In back-to-back runs the full picture went from 45 to 122 to 126 frames a second on the title screen, and from 105 to 220 in a round.
 - `Pace.cs` now has five levels of picture. It starts lower on graphics chips known to be weak, steps down while the game cannot keep up, remembers the level, and gives the picture back if stepping down did not help. `?look=0` to `?look=4` in the address holds one level.
 - The page now says so when a browser is not using the graphics chip at all.
 - Checked: 102 rule tests; pretend slow computers (a weak chip reached 60 frames a second about 3 seconds in, a 30-frame battery saver got its full picture back, no graphics chip showed the message but still ran at 7); the boss fight at two levels.
 - Not checked: a real slow laptop.
+
+## Beat my score, built in Rider
+
+- Sixth feature built in Rider's Claude Code session, from `Docs/air-prompts/07-beat-my-score.md`. It kept to its file list and did not commit.
+- Added: `Challenge.cs` with 15 tests, `ShareLink.cs`, `ShareLink.jslib`, and lines on the title, round and results screens.
+- Fixed in review, outside Rider: a "?" after the "#" in an address was read as a challenge (1 more test), the copied note now sits beside the button so the results still fit at 1280 x 720, and the title line is larger.
+- Checked: 118 rule tests; rounds played by a script in Chrome from challenge links, won and missed; the link copied; a browser that refuses to copy shows the link instead.
+- Not checked: Safari, Firefox and phones.

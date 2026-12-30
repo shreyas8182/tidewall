@@ -17,7 +17,9 @@ namespace Tidewall.Game
 
         private readonly VisualElement root, round, screen, cross, visor, comboFill, combo, ammoBox;
         private readonly VisualElement[] pips = new VisualElement[Config.Player.Health], shots = new VisualElement[Config.Player.Ammo];
-        private readonly Label score, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count, penalty;
+        private readonly Label score, toBeat, multiplier, timer, ammoText, callout, alertTitle, alertDetail, count, penalty;
+        private Challenge challenge;
+        private bool challengeAnnounced;
         private readonly VisualElement alert, bossBox, bossFill;
         private readonly Label bossStep;
         private readonly List<Pop> pops = new List<Pop>();
@@ -63,6 +65,7 @@ namespace Tidewall.Game
             var row = Add(left, "row");
             for (var i = 0; i < pips.Length; i++) pips[i] = Add(row, "pip");
             score = Text(left, "0", "score");
+            toBeat = Text(left, "", "to-beat");
             combo = Add(left, "row", "combo");
             multiplier = Text(combo, "x1", "multiplier");
             comboFill = Add(Add(combo, "combo-bar"), "combo-fill");
@@ -175,6 +178,14 @@ namespace Tidewall.Game
 
         public void ShowRound(bool on) => round.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
 
+        /// <summary>Call once as a real round starts. Never during the title demo.</summary>
+        public void SetChallenge(Challenge challenge)
+        {
+            this.challenge = challenge;
+            challengeAnnounced = false;
+            toBeat.text = challenge.Active ? $"to beat: {Points(challenge.Score)}" : "";
+        }
+
         public void ResetRound()
         {
             shownScore = 0; alertLeft = 0; calloutAge = markerAge = countAge = 9;
@@ -250,6 +261,11 @@ namespace Tidewall.Game
             flash.style.opacity = flashLeft;
             shownScore = Mathf.Abs(s.Score - shownScore) < 2 ? s.Score : Mathf.Lerp(shownScore, s.Score, World.Damp(14, dt));
             score.text = Points(shownScore);
+            if (!challengeAnnounced && challenge.Beats(s.Score))
+            {
+                challengeAnnounced = true;
+                Callout("Challenge beaten", Tone.Gold);
+            }
             combo.EnableInClassList("on", s.Multiplier > 1);
             multiplier.text = "x" + s.Multiplier.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             comboFill.style.width = Length.Percent((float)((s.Multiplier - 1) / (Config.Score.ComboMax - 1) * 100));
@@ -412,12 +428,13 @@ namespace Tidewall.Game
             TopTenRows(box, board, mine);
         }
 
-        public void Title(Leaderboard board, Action play, Action fullScreen)
+        public void Title(Leaderboard board, Challenge challenge, Action play, Action fullScreen)
         {
             var s = Open("fill", "title-screen");
             var left = Add(s, "title-left");
             Text(left, "TIDEWALL", "logo");
             Text(left, "Hold the pier for 90 seconds. Peek, splat the rivals, duck before they fire, and run when it is time to move.", "pitch");
+            if (challenge.Active) Text(left, $"Your friend scored {Points(challenge.Score)}. Beat it!", "challenge-line");
             var row = Add(left, "row");
             Press(row, "Play", true, play);
             Press(row, "Full screen", false, fullScreen);
@@ -543,7 +560,7 @@ namespace Tidewall.Game
             };
         }
 
-        public void Results(Round r, Leaderboard board, int rank, bool champion, BrokenRecords broken, string initials, Action<string> save, Action again, Action title)
+        public void Results(Round r, Leaderboard board, int rank, bool champion, BrokenRecords broken, Challenge challenge, string initials, Action<string> save, Action again, Action title)
         {
             var card = Add(Open("fill", "center", "dim"), "card", "results");
             var left = Add(card, "results-left");
@@ -560,6 +577,13 @@ namespace Tidewall.Game
             var tip = Add(left, "tip");
             Text(tip, "Next time", "tip-label");
             Text(tip, Coach.Tip(Summarize(r)), "body");
+            if (challenge.Active)
+            {
+                var margin = challenge.Margin(s.Score);
+                Text(left, margin > 0 ? $"You beat the {Points(challenge.Score)} challenge by {Points(margin)}!"
+                    : margin == 0 ? $"You tied the {Points(challenge.Score)} challenge."
+                    : $"You missed the {Points(challenge.Score)} challenge by {Points(-margin)}.", "challenge-line");
+            }
             string Seconds(double t) => t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s";
             var taken = (int)Math.Round(r.TimeLost / Config.Timing.HitPenalty);
             foreach (var (name, value, record) in new[]
@@ -593,6 +617,26 @@ namespace Tidewall.Game
                 row.Add(field);
                 Press(row, "Save score", true, Submit);
                 field.schedule.Execute(() => field.Focus()).StartingIn(50);
+            }
+            if (s.Score > 0)
+            {
+                var share = Add(left, "row", "share");
+                Label shareStatus = null;
+                Press(share, "Challenge a friend", false, () =>
+                {
+                    var link = Challenge.LinkFor(ShareLink.Address(), s.Score);
+                    ShareLink.Copy(link);
+                    shareStatus.text = "Copying…";
+                    IVisualElementScheduledItem poll = null;
+                    poll = shareStatus.schedule.Execute(() =>
+                    {
+                        var state = ShareLink.State();
+                        if (state == ShareLink.CopyState.Waiting) return;
+                        shareStatus.text = state == ShareLink.CopyState.Copied ? "Link copied" : link;
+                        poll.Pause();
+                    }).Every(100);
+                });
+                shareStatus = Text(share, "", "share-status");
             }
             var buttons = Add(left, "row", "buttons");
             Press(buttons, "Play again", save == null, again);

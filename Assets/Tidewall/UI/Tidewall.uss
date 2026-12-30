@@ -13,6 +13,7 @@
     -unity-font-definition: url("../Art/Fonts/BarlowCondensed-700.ttf");
 }
 .score { font-size: 46px; margin-top: 2px; text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
+.to-beat { font-size: 15px; color: rgb(170, 184, 190); text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
 .combo { opacity: 0; transition: opacity 0.2s; }
 .combo.on { opacity: 1; }
 .multiplier { font-size: 28px; width: 62px; color: rgb(255, 201, 77); text-shadow: 0 1px 5px rgba(5, 16, 22, 0.7); }
@@ -44,6 +45,8 @@
 .title-left { width: 560px; }
 .logo { font-size: 128px; margin-bottom: 4px; letter-spacing: 2px; text-shadow: 0 3px 16px rgba(5, 16, 22, 0.55); }
 .pitch { font-size: 25px; white-space: normal; margin-bottom: 24px; text-shadow: 0 1px 7px rgba(5, 16, 22, 0.85); }
+.challenge-line { font-size: 19px; white-space: normal; color: rgb(255, 201, 77); margin: 0 0 16px 0; text-shadow: 0 1px 6px rgba(5, 16, 22, 0.85); }
+.title-left .challenge-line { font-size: 30px; }
 .keys { margin-top: 26px; }
 .key { padding: 2px 9px 4px 9px; margin-right: 7px; border-radius: 5px; background-color: rgba(8, 26, 33, 0.82); }
 .key-use { margin-right: 18px; text-shadow: 0 1px 6px rgba(5, 16, 22, 0.9); }
@@ -93,6 +96,8 @@
 .stat { flex-direction: row; justify-content: space-between; padding: 3px 0; border-bottom-width: 1px; border-bottom-color: rgba(255, 255, 255, 0.1); }
 .record-tag { margin-left: 8px; padding: 1px 7px 2px 7px; border-radius: 4px; font-size: 13px; color: rgb(33, 20, 4); background-color: rgb(255, 201, 77); }
 .ask { margin: 16px 0 6px 0; }
+.share { margin-top: 10px; }
+.share-status { white-space: normal; flex-shrink: 1; margin-left: 12px; color: rgb(94, 226, 233); }
 .buttons { margin-top: 22px; }
 .initials { width: 110px; margin: 0 10px 0 0; font-size: 28px; }
 .initials > .unity-base-text-field__input { min-height: 48px; padding: 5px 10px; border-radius: 8px; border-width: 2px; border-color: rgb(20, 210, 220); background-color: rgb(6, 20, 26); color: white; -unity-text-align: middle-center; }
