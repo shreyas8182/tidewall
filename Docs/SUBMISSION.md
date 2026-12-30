@@ -50,10 +50,10 @@ JetBrains and Cloud9 names or logos in the video need permission. Showing Rider'
 
 - [ ] Build more of the game in Rider. "How thoroughly and skilfully" JetBrains tools are used is one of five equal scores, and five features is still thin
 - [ ] Check which Rider licence to use. The hackathon's free codes ran out by 29 December 2026
-- [ ] Public GitHub repository, with the MIT licence showing in the About section
-- [ ] Put the web game online, free, until at least 3 February 2027
+- [x] Public GitHub repository, with the MIT licence: https://github.com/shreyas8182/tidewall
+- [x] Web game online: https://shreyas8182.github.io/tidewall/ (keep it up until at least 3 February 2027)
 - [ ] Record the video and upload it to YouTube as public
 - [ ] Have a few real people play it
 - [ ] Listen to every sound
-- [ ] Add the demo and video links to `README.md` and Devpost
+- [ ] Add the video link to `README.md`, and both links to Devpost
 - [ ] Read the eligibility rules, then submit
