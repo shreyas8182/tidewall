@@ -151,3 +151,14 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Not checked: the ship blast in the web build (the script reached 89% of the captain's health), other computers and browsers, and phones.
 - The final web build then ran one more scripted round with Unity closed: 74 to 105 pictures a second and no errors.
 - Published: the code at https://github.com/shreyas8182/tidewall and the game at https://shreyas8182.github.io/tidewall/. Every online game file matches the tested build, and a round starts there.
+
+## Friends said the web version lagged
+
+- Written by Claude Code, outside Rider.
+- Measured in Chrome at 1920 x 1080: the processor needed about 1 ms a frame, the graphics chip about 10 ms, on an Apple M5. A laptop's built-in graphics would need several times longer.
+- Cause: Unity's soft shadow filter runs very slowly in browsers, at every quality setting. It took about three quarters of the frame.
+- Fix: `TidewallShadow.hlsl`, the same 16-sample filter written without arrays. Same soft edges. In back-to-back runs the full picture went from 45 to 122 to 126 frames a second.
+- `Pace.cs` now has five levels of picture. It starts lower on graphics chips known to be weak, steps down while the game cannot keep up, remembers the level, and gives the picture back if stepping down did not help. `?look=0` to `?look=4` in the address holds one level.
+- The page now says so when a browser is not using the graphics chip at all.
+- Checked: 102 rule tests; pretend slow computers (a weak chip reached 60 frames a second about 3 seconds in, a 30-frame battery saver got its full picture back, no graphics chip showed the message but still ran at 7); the boss fight at two levels.
+- Not checked: a real slow laptop.

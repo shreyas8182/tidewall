@@ -76,6 +76,10 @@ namespace Tidewall.Editor
             s.FindProperty("m_SoftShadowsSupported").boolValue = true;
             s.FindProperty("m_UpscalingFilter").intValue = (int)UpscalingFilterSelection.FSR; // sharper than stretching
             s.FindProperty("m_RequireOpaqueTexture").boolValue = false; // nothing reads it
+            s.FindProperty("m_RequireDepthTexture").boolValue = false; // nor this
+            var renderers = s.FindProperty("m_RendererDataList");
+            renderers.arraySize = 2; // the second has no contact shading: Pace.cs switches to it on slower computers
+            renderers.GetArrayElementAtIndex(1).objectReferenceValue = AssetDatabase.LoadAssetAtPath<Object>("Assets/Settings/Mobile_Renderer.asset");
             s.ApplyModifiedPropertiesWithoutUndo();
             var renderer = new SerializedObject(AssetDatabase.LoadAssetAtPath<Object>("Assets/Settings/PC_Renderer.asset"));
             renderer.FindProperty("m_RenderingMode").intValue = 0; // plain forward: one sun, no clusters

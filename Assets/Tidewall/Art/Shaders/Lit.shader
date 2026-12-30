@@ -27,6 +27,7 @@ Shader "Tidewall/Lit"
         Cull [_Cull]
 
         HLSLINCLUDE
+        #include "TidewallShadow.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "TidewallSky.hlsl"
         float4 _TwFill; // set by SkyLight.cs
