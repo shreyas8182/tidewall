@@ -140,3 +140,12 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Built in Rider: `DayRecords.cs` with 19 tests, saving, a title board that swaps between the top ten and today's records, and gold "Record today" marks on the results screen.
 - Reviewed outside Rider by Claude Code, which changed one thing. A shot fired just as a rival appeared could count as a reaction of a few hundredths of a second, a record nobody could beat. Hits under 0.1 seconds are no longer timed. One test was added.
 - Checked: 101 of 101 rule tests. In the Unity editor, the title board swapped by itself at the same size, and the results screen fitted with three marks and the initials box open, using made-up numbers. Not checked: the web build, and records set by a person.
+
+## 29 December 2026: web version for friends to test
+
+- I asked for everything to be made ready to share with friends. Claude Code did this work, outside Rider.
+- Remade the web build with the sharper picture, the speed work, the tips and the records.
+- Fixed while testing: brown and black balls thrown up by grenades and the ship blast are gone, and the gunboat's searchlight, which looked like a black ball in the air, has a stand and a lens. A player who never fires now gets the tip "Hold Space to peek, then click to shoot."
+- Added `Tools/publish-web.sh`, which puts the web build on the `gh-pages` branch, and questions for testers in `README.md`. Unity's own command-line help files are no longer in the repository.
+- Checked: 102 of 102 rule tests, and the ship blast in the Unity editor. In a web build with the same rules, scripted rounds with real page input showed the turret, boss, results and tips, 45 to 73 pictures a second, sound at a healthy level, initials typed and saved, and no requests to other sites.
+- Not checked: the ship blast in the web build (the script reached 89% of the captain's health), other computers and browsers, and phones.

@@ -28,6 +28,17 @@ Built for the Cloud9 x JetBrains Sky's the Limit Hackathon 2026, Category 3: Eve
 - With 25 seconds left the Iron Tide arrives and you get a turret. It never runs dry, but it overheats. Beat the captain first for 1,000 points. Then set off the TNT on deck for 1,500: 14 turret hits or 1 grenade.
 - Beat the top score of the day and you are today's champion.
 
+## Testing it for us?
+
+Play one full round in Chrome or Edge on a computer, with sound on. The first load is about 45 MB. Then tell us:
+
+1. Did it ever stutter or freeze, and when?
+2. Was there a moment when you did not know what to do?
+3. Did you beat the captain? Did you blow up the ship?
+4. Did you want to play again?
+
+Scores and records stay in your own browser. The game sends nothing anywhere.
+
 ## Run it
 
 You need Unity 6000.3.31f1 with the Web Build Support module.
@@ -35,7 +46,7 @@ You need Unity 6000.3.31f1 with the Web Build Support module.
 1. Open this folder in Unity.
 2. Choose **Tidewall > Play Game**.
 
-To build the web version on a Mac with the Unity command-line tool, run `Tools/build-web.sh`. It writes to `Builds/web-check`. Serve that folder with any web server.
+To build the web version on a Mac with the Unity command-line tool, run `Tools/build-web.sh`. It writes to `Builds/web-check`. Serve that folder with any web server. `Tools/publish-web.sh` then puts it on the local `gh-pages` branch for GitHub Pages.
 
 Tests: **Window > General > Test Runner > EditMode**.
 

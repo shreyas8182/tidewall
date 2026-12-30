@@ -11,3 +11,6 @@
 *.slnx
 *.user
 .DS_Store
+# Unity's own command-line help, added by its tools
+/.agents/
+/.claude/

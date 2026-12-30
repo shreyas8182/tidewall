@@ -268,7 +268,6 @@ namespace Tidewall.Game
         {
             at.y = 0.05f;
             effects.Burst(at, Vector3.up, color, (int)(90 * size), 7.5f * size, 0.045f);
-            effects.Burst(at, Vector3.up, World.Hex(0x6b5646), 22, 5, 0.03f);
             effects.Cloud(at, color, 12, 1.5f * size, 1.7f * size);
             effects.AddSplat(new Vector3(at.x, 0.002f, at.z), Vector3.up, color, 2.4f * size);
             for (var i = 0; i < 6; i++)
@@ -604,7 +603,6 @@ namespace Tidewall.Game
             effects.Ring(sea, Vector3.up, new Color(1.5f, 1.4f, 1.3f), 60, 1.3f);
             // Sparks, splinters, and water thrown up all along the hull.
             effects.Burst(p, Vector3.up, World.Hex(0xffc35a), 110, 17, 0.05f);
-            effects.Burst(p, Vector3.up, World.Hex(0x8a5a34), 40, 13, 0.05f); // splinters of deck; near-black ones read as floating specks
             for (var i = -3; i <= 3; i++) effects.Burst(new Vector3(p.x + i * 1.7f, World.Water, p.z - 1.2f), Vector3.up, World.Hex(0xe8eef0), 24, 10.5f - Mathf.Abs(i) * 1.2f, 0.15f);
             for (var i = 0; i < 40; i++)
             {

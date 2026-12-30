@@ -29,6 +29,15 @@ namespace Tidewall.Rules.Tests
         }
 
         [Test]
+        public void ARoundWithoutAShotExplainsHowToShoot()
+        {
+            var r = Default();
+            r.Shots = r.Hits = r.Headshots = 0;
+            r.MetBoss = true;
+            Assert.That(Coach.Tip(r), Is.EqualTo("Hold Space to peek, then click to shoot."));
+        }
+
+        [Test]
         public void LowAccuracySuggestsTakingTime()
         {
             var r = Default();
@@ -155,6 +164,7 @@ namespace Tidewall.Rules.Tests
         {
             var splatted = Default(); splatted.Survived = false;
             var manyHits = Default(); manyHits.HitsTaken = 3;
+            var noShots = Default(); noShots.Shots = 0;
             var lowAccuracy = Default(); lowAccuracy.Shots = 10; lowAccuracy.Hits = 1;
             var fewHeadshots = Default(); fewHeadshots.Headshots = 0;
             var slowReactions = Default(); slowReactions.Reactions = 3; slowReactions.AverageReaction = 1.5;
@@ -164,7 +174,7 @@ namespace Tidewall.Rules.Tests
             var wipeUnused = Default(); wipeUnused.WipesUnused = true; wipeUnused.HitsTaken = 1;
             var great = Default();
 
-            foreach (var r in new[] { splatted, manyHits, lowAccuracy, fewHeadshots, slowReactions, captainNotBeaten, tntLeft, suppliesUnused, wipeUnused, great })
+            foreach (var r in new[] { splatted, manyHits, noShots, lowAccuracy, fewHeadshots, slowReactions, captainNotBeaten, tntLeft, suppliesUnused, wipeUnused, great })
             {
                 var words = Coach.Tip(r).Split(' ');
                 Assert.That(words.Length, Is.LessThanOrEqualTo(12), Coach.Tip(r));

@@ -48,7 +48,9 @@ namespace Tidewall.Editor
             Box(r, new Vector3(-4.1f, 4.75f, 0), new Vector3(1.5f, 0.12f, 0.2f), Quaternion.Euler(0, 25, 0), Dark);
             Tube(r, new Vector3(-4.8f, 3.5f, 0.7f), new Vector3(-0.12f, 1, 0), 2.6f, 0.012f, Dark, 5);
             Tube(r, new Vector3(-2.7f, 3.5f, 0.8f), new Vector3(-0.1f, 1, 0.05f), 2.0f, 0.012f, Dark, 5);
-            Tube(r, new Vector3(-2.35f, 3.8f, -0.6f), new Vector3(0.2f, 0, -1), 0.28f, 0.17f, Dark, 12);
+            Tube(s, new Vector3(-2.33f, 3.4f, -0.72f), Vector3.up, 0.3f, 0.05f, Grey, 8); // without a stand the light looks like a black ball in the air
+            Tube(s, new Vector3(-2.35f, 3.8f, -0.6f), new Vector3(0.2f, 0, -1), 0.28f, 0.17f, Grey, 12);
+            Tube(s, new Vector3(-2.294f, 3.8f, -0.88f), new Vector3(0.2f, 0, -1), 0.012f, 0.14f, new Color(0.95f, 0.88f, 0.72f), 12);
             // The ammunition locker the TNT stands on, high enough to be seen over the pier.
             Box(s, new Vector3(-1.05f, 1.94f, -1.2f), new Vector3(1.25f, 1.08f, 0.72f), Quaternion.identity, Grey * 1.2f);
             Box(s, new Vector3(-1.05f, 1.94f, -1.57f), new Vector3(0.5f, 0.86f, 0.03f), Quaternion.identity, Grey * 0.8f);

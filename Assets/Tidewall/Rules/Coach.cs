@@ -29,6 +29,7 @@ namespace Tidewall.Rules
         {
             if (!r.Survived) return "Let go of Space sooner to duck behind cover.";
             if (r.HitsTaken >= ManyHitsTaken) return "Watch for the flash, then let go of Space.";
+            if (r.Shots == 0) return "Hold Space to peek, then click to shoot.";
             if (r.Shots >= MinShotsForAccuracy && r.Accuracy < LowAccuracy) return "Take your time aiming so more shots land.";
             if (r.Hits >= MinHitsForHeadshots && r.Headshots == 0) return "Aim a little higher. One headshot stops most rivals.";
             if (r.Reactions > 0 && r.AverageReaction > SlowReaction) return "Shoot the moment a rival appears. Do not wait.";
