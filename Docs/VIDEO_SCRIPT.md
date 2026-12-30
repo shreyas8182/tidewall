@@ -60,6 +60,9 @@ Read it the way you talk. Change any words that do not sound like you, but keep 
 - Your voice, one recording per part, in a quiet room. Leave a second of silence at the start and the end.
 
 **On the laptop**
+
+Clips for 1, 2 and 3 were recorded on 2026-12-30 from the web game in Chrome, at 1920 x 1080 and 60 frames a second. The player in them is the title screen's bot, set to miss sometimes, in a copy of the game made only for recording. A round played by a person can replace them.
+
 1. One good round from start to finish that reaches the boss and blows up the ship. Play it a few times and keep the best one.
 2. The results screen, the "Challenge a friend" button, and the title screen of a challenge link.
 3. The title screen on its own for 30 seconds.

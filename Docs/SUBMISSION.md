@@ -27,7 +27,7 @@ Category 3: Event Mini Game. Deadline: 12 January 2027, 11:00 am Pacific. Aim fo
 
 Tidewall starts from the booth, not the genre. A round is at most 90 seconds, so with 30 seconds to swap players one computer can serve about 30 people an hour.
 
-The rules are plain C# with no Unity code. That made it possible to test them (136 tests) and to run thousands of simulated rounds. The simulations showed that first-time players almost never met the boss, so I made it kinder to beginners: new cover gives back health, and rivals aim slower at a hurt player. They then met it in 35% of simulated rounds, up from 1%. (Measured before the turret and backup were added.)
+The rules are plain C# with no Unity code. That made it possible to test them (137 tests) and to run thousands of simulated rounds. The simulations showed that first-time players almost never met the boss, so I made it kinder to beginners: new cover gives back health, and rivals aim slower at a hurt player. They then met it in 35% of simulated rounds, up from 1%. (Measured before the turret and backup were added.)
 
 Each change was tested, played and logged, including what was not checked.
 
