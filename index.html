@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Tidewall</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1b22; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+    #cover { position: fixed; inset: 0; display: grid; place-content: center; gap: 18px; justify-items: center; color: #f4f1ea; font: 700 56px/1 "Arial Narrow", system-ui, sans-serif; background: linear-gradient(#24455c, #e09a5c 62%, #0f4350 62%); transition: opacity .5s; }
+    #cover p { margin: 0; font-size: 17px; font-weight: 500; }
+    #bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: rgba(5, 16, 22, .45); overflow: hidden; }
+    #bar i { display: block; height: 100%; width: 100%; background: #14d2dc; transform: scaleX(0); transform-origin: left; }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="0" aria-label="Tidewall game"></canvas>
+  <div id="cover" role="status">TIDEWALL<div id="bar"><i></i></div><p>Loading</p></div>
+  <script src="Build/web-check.loader.js"></script>
+  <script>
+    const canvas = document.getElementById('game'), cover = document.getElementById('cover');
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button peeks
+    addEventListener('keydown', (e) => { if (e.code === 'Space') e.preventDefault(); });
+    createUnityInstance(canvas, {
+      dataUrl: 'Build/web-check.data.unityweb',
+      frameworkUrl: 'Build/web-check.framework.js.unityweb',
+      codeUrl: 'Build/web-check.wasm.unityweb',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: "DefaultCompany",
+      productName: "Tidewall",
+      productVersion: "0.1.0",
+      devicePixelRatio: Math.min(devicePixelRatio, 1.5),
+    }, (done) => { cover.querySelector('i').style.transform = `scaleX(${done})`; }).then(() => {
+      cover.style.opacity = 0; setTimeout(() => cover.remove(), 600); canvas.focus();
+    }).catch((e) => { cover.querySelector('p').textContent = `The game could not start. ${e}`; });
+  </script>
+</body>
+</html>
