@@ -44,7 +44,7 @@ Read it the way you talk. Change any words that do not sound like you, but keep 
 
 **Show:** Rider with a task file, then the code Rider wrote, then the tests passing.
 
-> I made it with Unity, Rider, and an AI coding agent. Seven features were built inside Rider. Each one started as a small written task, with clear limits. Then the work was reviewed, tested, and fixed before it was saved. There are one hundred and thirty-six tests for the rules.
+> I made it with Unity, Rider, and an AI coding agent. Seven features were built inside Rider. Each one started as a small written task, with clear limits. Then the work was reviewed, tested, and fixed before it was saved. More than one hundred and thirty tests check the game.
 >
 > Then my friends played it online, and it lagged. The cause was the soft shadows. Now it runs about twice as fast on my laptop, with the same picture.
 
@@ -78,4 +78,4 @@ Read it the way you talk. Change any words that do not sound like you, but keep 
 
 - Thirty players an hour: a 90-second round and 30 seconds to swap players. Worked out, not measured at an event.
 - About twice as fast: 105 to 220 frames a second in a round at 1920 x 1080 in Chrome, on one Apple M5 laptop.
-- Change "one hundred and thirty-six" if more tests are added, and "seven" if more features are built in Rider.
+- 137 tests on 2026-12-30. Change "seven" if more features are built in Rider.

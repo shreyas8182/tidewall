@@ -136,7 +136,9 @@ namespace Tidewall.Game
                     var f = 2 * Mathf.Sin(Mathf.PI * Mathf.Min(0.24f, from * Mathf.Pow(to / from, u) / Rate));
                     var noise = (float)random.NextDouble() * 2 - 1;
                     low += f * band;
-                    var high = noise - low - band / q;
+                    // Very high notes need less damping than asked for, or this filter runs away and turns into loud crackle.
+                    var damp = Mathf.Min(1 / q, 0.75f * (2 / f - f / 2));
+                    var high = noise - low - damp * band;
                     band += f * high;
                     var v = filter == Filter.Low ? low : filter == Filter.Band ? band / q : high;
                     Add(start + i, v * Mathf.Pow(0.0005f, u) * gain);

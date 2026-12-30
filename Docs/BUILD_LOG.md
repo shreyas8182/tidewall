@@ -178,3 +178,11 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Fixed in review, outside Rider: Speed gave full marks only for a reaction time of zero, so quick players came out as Sniper or Anchor instead of Entry. Full marks are now at 0.5 seconds on average (1 more test).
 - Checked: 136 rule tests; a round played by a script in Chrome, with the results at 1280 x 720 before and after saving initials.
 - Not checked: how often real players get each style. A splatted player always shows 0 for Nerve.
+
+## The round music was broken
+
+- Written by Claude Code, outside Rider. Found while recording clips for the video: the sound of a round was far too loud and distorted.
+- Cause: the hi-hat in the round and final music is hiss at 7000 Hz, and the filter that makes it runs away at notes that high. Each of the two tracks had 41,736 broken samples out of its loop and peaked at 2.86, where 1 is full volume.
+- Fix: the filter now uses less damping for very high notes. The two tracks peak at 0.78 with no broken samples. The other sounds are the same or almost the same.
+- `SoundTests.cs` checks every sound and track for broken samples and for level. It fails on the old code and passes on the new.
+- Checked: 137 tests; a full round recorded in Chrome, where the average level fell from about 0.40, with 15% of samples clipped, to about 0.07, with almost none.
