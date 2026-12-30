@@ -11,15 +11,22 @@
     #cover p { margin: 0; font-size: 17px; font-weight: 500; }
     #bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: rgba(5, 16, 22, .45); overflow: hidden; }
     #bar i { display: block; height: 100%; width: 100%; background: #14d2dc; transform: scaleX(0); transform-origin: left; }
+    #slow { position: fixed; inset: auto 0 0; margin: 0; padding: 12px 16px; text-align: center; color: #1a1208; background: #ffc05c; font: 500 16px/1.4 system-ui, sans-serif; }
   </style>
 </head>
 <body>
   <canvas id="game" tabindex="0" aria-label="Tidewall game"></canvas>
   <div id="cover" role="status">TIDEWALL<div id="bar"><i></i></div><p>Loading</p></div>
+  <p id="slow" role="alert" hidden>Your browser is not using your graphics chip, so the game will be slow. Turn on "graphics acceleration" in its settings and restart it. <button>OK</button></p>
   <script src="Build/web-check.loader.js"></script>
   <script>
     const canvas = document.getElementById('game'), cover = document.getElementById('cover');
     canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button peeks
+    const probe = document.createElement('canvas').getContext('webgl2'), info = probe?.getExtension('WEBGL_debug_renderer_info');
+    const slow = document.getElementById('slow');
+    slow.hidden = !/swiftshader|basic render|llvmpipe/i.test(info ? probe.getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
+    probe?.getExtension('WEBGL_lose_context')?.loseContext();
+    slow.querySelector('button').onclick = () => { slow.remove(); canvas.focus(); };
     addEventListener('keydown', (e) => { if (e.code === 'Space') e.preventDefault(); });
     createUnityInstance(canvas, {
       dataUrl: 'Build/web-check.data.unityweb',
