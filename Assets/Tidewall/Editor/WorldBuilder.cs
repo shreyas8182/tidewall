@@ -74,6 +74,7 @@ namespace Tidewall.Editor
             s.FindProperty("m_ShadowCascadeCount").intValue = 2;
             s.FindProperty("m_MainLightShadowmapResolution").intValue = 2048;
             s.FindProperty("m_SoftShadowsSupported").boolValue = true;
+            s.FindProperty("m_UpscalingFilter").intValue = (int)UpscalingFilterSelection.FSR; // sharper than stretching
             s.FindProperty("m_RequireOpaqueTexture").boolValue = false; // nothing reads it
             s.ApplyModifiedPropertiesWithoutUndo();
             var renderer = new SerializedObject(AssetDatabase.LoadAssetAtPath<Object>("Assets/Settings/PC_Renderer.asset"));
@@ -85,8 +86,8 @@ namespace Tidewall.Editor
                 ao.FindProperty("m_Settings.Intensity").floatValue = 1.6f;
                 ao.FindProperty("m_Settings.Radius").floatValue = 0.55f;
                 ao.FindProperty("m_Settings.DirectLightingStrength").floatValue = 0.35f;
-                ao.FindProperty("m_Settings.Samples").intValue = 2; // low: at full size this shading was the dearest thing on screen
-                ao.FindProperty("m_Settings.BlurQuality").intValue = 1;
+                ao.FindProperty("m_Settings.Samples").intValue = 1; // fewer samples or a cheaper blur leave black specks on the walls
+                ao.FindProperty("m_Settings.BlurQuality").intValue = 0;
                 ao.FindProperty("m_Settings.Downsample").boolValue = false; // half size draws dotted lines along the planks
                 ao.ApplyModifiedPropertiesWithoutUndo();
             }
@@ -243,7 +244,6 @@ namespace Tidewall.Editor
             Fortify.Build(Child("Forts", world).transform, SaveMesh, FortLook);
             BuildSmoke(world);
             Model("Islands", world, false, _ => "hills");
-            BuildAsh(world);
             BuildOcean(world);
             var sky = BuildSky(world);
 
@@ -428,30 +428,6 @@ namespace Tidewall.Editor
                 o.transform.position = at + Vector3.up * (height / 2 + World.Water);
                 o.transform.localScale = new Vector3(width, height, 1);
             }
-        }
-
-        /// <summary>Ash and a few embers drifting over the pier.</summary>
-        private static void BuildAsh(Transform world)
-        {
-            var p = Particles("Ash", world, Save("ash", "Tidewall/Effect", m =>
-            {
-                m.SetTexture("_BaseMap", Texture("soft"));
-                m.SetFloat("_Src", (float)BlendMode.SrcAlpha);
-                m.SetFloat("_Dst", (float)BlendMode.OneMinusSrcAlpha);
-                m.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
-                m.SetFloat("_Lit", 0);
-            }), 170, 0, 0);
-            var main = p.main;
-            main.prewarm = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(7, 11);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.04f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.75f, 0.66f, 0.58f, 0.55f), new Color(1.6f, 0.62f, 0.22f, 0.8f));
-            var emission = p.emission; emission.enabled = true; emission.rateOverTime = 16;
-            var shape = p.shape; shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Box;
-            shape.position = new Vector3(-3, 2.6f, 5); shape.scale = new Vector3(24, 5, 14);
-            var drift = p.velocityOverLifetime; drift.enabled = true;
-            drift.x = new ParticleSystem.MinMaxCurve(0.25f, 0.7f); drift.y = new ParticleSystem.MinMaxCurve(-0.12f, 0.1f); drift.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
-            var sway = p.noise; sway.enabled = true; sway.strength = 0.25f; sway.frequency = 0.35f;
         }
 
         private static Mesh Flat(string name, float width, float depth, int cells = 1)

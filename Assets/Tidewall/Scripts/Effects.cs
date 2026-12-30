@@ -199,10 +199,10 @@ namespace Tidewall.Game
             flames.Emit(new ParticleSystem.EmitParams { position = at, velocity = velocity, startSize = size, startLifetime = life }, 1);
 
         /// <summary>Thick black smoke that rolls and spreads.</summary>
-        public void Fume(Vector3 at, Vector3 velocity, float size, float life)
+        public void Fume(Vector3 at, Vector3 velocity, float size, float life, float thick = 0.55f)
         {
             var shade = UnityEngine.Random.Range(0.09f, 0.30f);
-            fumes.Emit(new ParticleSystem.EmitParams { position = at, velocity = velocity, startSize = size, startLifetime = life, startColor = new Color(shade * 1.14f, shade, shade * 0.9f, 0.55f) }, 1);
+            fumes.Emit(new ParticleSystem.EmitParams { position = at, velocity = velocity, startSize = size, startLifetime = life, startColor = new Color(shade * 1.14f, shade, shade * 0.9f, thick) }, 1);
         }
 
         /// <summary>A fireball with smoke boiling up behind it.</summary>
@@ -218,7 +218,7 @@ namespace Tidewall.Game
             {
                 var out_ = UnityEngine.Random.insideUnitSphere;
                 out_.y = Mathf.Abs(out_.y) * 1.6f;
-                Fume(at + out_ * size * 0.7f, new Vector3(out_.x * size * 2.6f + 0.6f, out_.y * size * 2.2f + size * UnityEngine.Random.Range(0.4f, 2.6f), out_.z * size * 2.2f), size * UnityEngine.Random.Range(0.7f, 1.6f), UnityEngine.Random.Range(2.2f, 6.2f));
+                Fume(at + out_ * size * 0.7f, new Vector3(out_.x * size * 2.6f + 0.6f, out_.y * size * 2.2f + size * UnityEngine.Random.Range(0.4f, 2.6f), out_.z * size * 2.2f), size * UnityEngine.Random.Range(0.7f, 1.6f), UnityEngine.Random.Range(1.8f, 4.2f), 0.3f); // thin, so what lingers is haze and not a black ball
             }
         }
 

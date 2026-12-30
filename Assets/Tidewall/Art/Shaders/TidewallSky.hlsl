@@ -5,9 +5,20 @@
 float3 _TwSunDirection;
 float _TwDusk;
 
+TEXTURE2D(_TwNoiseMap); SAMPLER(sampler_TwNoiseMap); // 256 random values a side, made by SkyLight.cs
+
 float TwHash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5453); }
 
+// Smooth noise from one texture read. Working it out by hand cost sixty sines a pixel in the sky alone.
 float TwNoise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return SAMPLE_TEXTURE2D_LOD(_TwNoiseMap, sampler_TwNoiseMap, (i + f + 0.5) / 256.0, 0).r;
+}
+
+// The slow way, for heights whose slope is used: a texture read is too coarse to take the slope of.
+float TwNoiseExact(float2 p)
 {
     float2 i = floor(p), f = frac(p);
     f = f * f * (3.0 - 2.0 * f);

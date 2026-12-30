@@ -12,14 +12,31 @@ namespace Tidewall.Game
         [Range(0, 1)] public float dusk;
 
         private float current = -1;
+        private Texture2D noise;
         private static readonly int SunId = Shader.PropertyToID("_TwSunDirection"), DuskId = Shader.PropertyToID("_TwDusk"),
             PierId = Shader.PropertyToID("_TwPier"), Emission = Shader.PropertyToID("_EmissionColor"), FillId = Shader.PropertyToID("_TwFill");
 
         private void OnEnable()
         {
             current = -1;
+            MakeNoise();
             Update();
             if (Application.isPlaying && probe != null) probe.RenderProbe();
+        }
+
+        private void OnDisable() { if (noise != null) DestroyImmediate(noise); }
+
+        /// <summary>The random values behind the clouds, camouflage, dirt and puddles.</summary>
+        private void MakeNoise()
+        {
+            const int size = 256;
+            if (noise == null) noise = new Texture2D(size, size, TextureFormat.RHalf, false, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+            var random = new System.Random(7);
+            var values = new ushort[size * size];
+            for (var i = 0; i < values.Length; i++) values[i] = Mathf.FloatToHalf((float)random.NextDouble());
+            noise.SetPixelData(values, 0);
+            noise.Apply(false, false);
+            Shader.SetGlobalTexture("_TwNoiseMap", noise);
         }
 
         private void Update()

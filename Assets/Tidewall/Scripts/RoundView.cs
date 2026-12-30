@@ -71,6 +71,7 @@ namespace Tidewall.Game
             for (var i = 0; i < floating.Length; i++)
                 drifters[i] = new Drifter { Body = floating[i], Height = floating[i].position.y, Phase = i * 2.7f, Rest = floating[i].rotation };
             rig.Depth = Depth;
+            WarmUp();
             ResetView();
         }
 
@@ -552,6 +553,41 @@ namespace Tidewall.Game
         }
 
         /// <summary>
+        /// Draws the boat, its wreck and the blast once into a tiny hidden picture. The graphics card prepares a look the first time
+        /// it is drawn, and the moment the boat blows up is the worst time for that.
+        /// </summary>
+        private void WarmUp()
+        {
+            var main = rig.GetComponentInChildren<Camera>();
+            if (main == null) return;
+            var target = new RenderTexture(160, 90, 24);
+            var eye = new GameObject("Warm-up camera", typeof(Camera)).GetComponent<Camera>();
+            eye.CopyFrom(main);
+            eye.enabled = false;
+            eye.targetTexture = target;
+            eye.fieldOfView = 90;
+            boss.Begin(rig.transform.position);
+            eye.transform.position = boss.transform.position + new Vector3(0, 4, -13);
+            eye.transform.LookAt(boss.transform.position + Vector3.up);
+            eye.Render();
+            var p = boss.TntCenter;
+            boss.Blow();
+            effects.Fireball(p, 2);
+            effects.Ring(p, Vector3.back, Color.white, 6, 1);
+            effects.Burst(p, Vector3.up, Color.white, 6, 2, 0.05f);
+            effects.Cloud(p, Color.white, 4, 1, 1);
+            boss.wreck.Tick(0.02f, effects, null, null);
+            eye.Render();
+            boss.Begin(rig.transform.position); // puts the captain and the whole boat back
+            boss.gameObject.SetActive(false);
+            effects.Clear();
+            eye.targetTexture = null;
+            Destroy(eye.gameObject);
+            target.Release();
+            Destroy(target);
+        }
+
+        /// <summary>
         /// The TNT goes. A white-hot flash and a moment of slow motion, a shock ring over the water, then blasts running to bow and stern
         /// as the boat comes apart, and a column of black smoke over what is left.
         /// </summary>
@@ -568,7 +604,7 @@ namespace Tidewall.Game
             effects.Ring(sea, Vector3.up, new Color(1.5f, 1.4f, 1.3f), 60, 1.3f);
             // Sparks, splinters, and water thrown up all along the hull.
             effects.Burst(p, Vector3.up, World.Hex(0xffc35a), 110, 17, 0.05f);
-            effects.Burst(p, Vector3.up, World.Hex(0x2a2522), 80, 13, 0.08f);
+            effects.Burst(p, Vector3.up, World.Hex(0x8a5a34), 40, 13, 0.05f); // splinters of deck; near-black ones read as floating specks
             for (var i = -3; i <= 3; i++) effects.Burst(new Vector3(p.x + i * 1.7f, World.Water, p.z - 1.2f), Vector3.up, World.Hex(0xe8eef0), 24, 10.5f - Mathf.Abs(i) * 1.2f, 0.15f);
             for (var i = 0; i < 40; i++)
             {
@@ -699,7 +735,7 @@ namespace Tidewall.Game
                 if (i >= stage * 2) break;
                 var at = Fires[i];
                 if (Random.value < dt * 13) effects.Fire(at + new Vector3(Random.Range(-0.35f, 0.35f), 0.15f, Random.Range(-0.2f, 0.2f)), Vector3.up * Random.Range(0.9f, 1.9f), Random.Range(0.4f, 0.85f), Random.Range(0.35f, 0.65f));
-                if (Random.value < dt * 4) effects.Fume(at + Vector3.up * 0.8f, new Vector3(0.5f, Random.Range(1.2f, 2.1f), 0.2f), Random.Range(0.7f, 1.3f), Random.Range(1.8f, 3f));
+                if (Random.value < dt * 9) effects.Fume(at + Vector3.up * 0.7f, new Vector3(0.5f, Random.Range(1.3f, 1.9f), 0.2f), Random.Range(0.9f, 1.4f), Random.Range(1.8f, 2.8f), 0.16f); // many thin puffs make a wisp, a few thick ones look like black balls
                 if (Random.value < dt * 5) effects.Burst(at + Vector3.up * 0.4f, Vector3.up, World.Hex(0xffa53a), 1, 1.6f, 0.012f);
             }
         }

@@ -95,6 +95,8 @@ Shader "Tidewall/Lit"
                 half tape = step(0.085, down) * step(down, 0.145) * step(-0.078, off) * _Band.a;
                 albedo = lerp(albedo, _Band.rgb * (0.35 + 1.1 * high), tape);
                 // Printed on the cloth, so it follows the resting body and not the pose.
+                UNITY_BRANCH if (_Camo > 0.01)
+                {
                 float2 cloth = i.rest.xy * 12.0 + i.rest.z * float2(7.0, 4.0);
                 float blobs = TwNoise(cloth) * 0.60 + TwNoise(cloth * 2.3 + 4.7) * 0.32 + TwNoise(cloth * 9.0) * 0.08;
                 float soft = fwidth(blobs) + 0.012;
@@ -104,23 +106,31 @@ Shader "Tidewall/Lit"
                 pattern *= rcp(1.0 + 3.0 * dot(pattern, half3(0.3, 0.5, 0.2))) * (0.62 + 0.22 * TwNoise(i.rest.xy * 5.0 + i.rest.z * 3.0));
                 albedo = lerp(albedo, pattern, _Camo);
                 // Folds in the cloth, from the slope of a height drawn on the resting body.
-                float folds = (TwNoise(float2(i.rest.x * 13.0 + i.rest.z * 11.0, i.rest.y * 30.0 + TwNoise(cloth) * 2.0)) + 0.5 * TwNoise(float2(i.rest.x * 31.0 - i.rest.z * 23.0, i.rest.y * 47.0))) * 0.0075 * _Camo;
+                float folds = (TwNoiseExact(float2(i.rest.x * 13.0 + i.rest.z * 11.0, i.rest.y * 30.0 + TwNoiseExact(cloth) * 2.0)) + 0.5 * TwNoiseExact(float2(i.rest.x * 31.0 - i.rest.z * 23.0, i.rest.y * 47.0))) * 0.0075 * _Camo;
                 float3 px = ddx(i.world), py = ddy(i.world), r1 = cross(py, n), r2 = cross(n, px);
                 float area = dot(px, r1);
                 float3 folded = abs(area) * n - sign(area) * (ddx(folds) * r1 + ddy(folds) * r2);
                 n = _Camo > 0.5 ? normalize(folded + n * 1e-9) : n;
+                }
                 // Weather: blotches of dirt, and streaks running down the sides.
                 albedo = lerp(albedo, dot(albedo, half3(0.3, 0.55, 0.15)) * half3(1.14, 0.98, 0.80), _Fade) * (1.0 - 0.25 * _Fade);
+                float dirt = 0;
+                UNITY_BRANCH if (_Grime > 0.01)
+                {
                 float blotch = TwNoise(i.rest.xz * 0.9 + i.rest.y * 0.7) * 0.6 + TwNoise(i.rest.xz * 3.7 + i.rest.y * 3.1) * 0.4;
                 float streak = TwNoise(float2((i.rest.x + i.rest.z) * 6.0, i.rest.y * 0.8)) * 0.6 + TwNoise(float2((i.rest.x + i.rest.z) * 17.0, i.rest.y * 1.6)) * 0.4;
-                float dirt = saturate(smoothstep(0.42, 0.75, blotch) * 0.6 + smoothstep(0.50, 0.80, streak) * (1.0 - abs(n.y)) * 0.8) * _Grime;
+                dirt = saturate(smoothstep(0.42, 0.75, blotch) * 0.6 + smoothstep(0.50, 0.80, streak) * (1.0 - abs(n.y)) * 0.8) * _Grime;
                 albedo = lerp(albedo, albedo * half3(0.40, 0.31, 0.23) + half3(0.012, 0.008, 0.005), dirt * 0.8);
                 rough = lerp(rough, 0.9, dirt * 0.7);
+                }
                 // Puddles: darker, smoother and flat, so they mirror the sky.
+                UNITY_BRANCH if (_Wet > 0.01)
+                {
                 float pool = smoothstep(0.50, 0.60, TwNoise(i.world.xz * 0.55) * 0.7 + TwNoise(i.world.xz * 1.9 + 3.0) * 0.3) * step(0.9, n.y) * _Wet;
                 albedo *= lerp(1.0 - 0.28 * _Wet, 0.42, pool);
                 rough = lerp(rough * (1.0 - 0.25 * _Wet), 0.07, pool);
                 bump = normalize(lerp(bump, half3(0, 0, 1), pool * 0.93));
+                }
 
                 InputData input = (InputData)0;
                 input.positionWS = i.world;

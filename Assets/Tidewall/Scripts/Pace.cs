@@ -10,7 +10,7 @@ namespace Tidewall.Game
     /// </summary>
     public sealed class Pace : MonoBehaviour
     {
-        private const float Slow = 1 / 48f, Fast = 1 / 57f, Lowest = 0.5f, Pixels = 1700f * 956;
+        private const float Slow = 1 / 48f, Fast = 1 / 57f, Pixels = 2000f * 1125;
 
         /// <summary>True while a round is being played.</summary>
         public static bool Busy { get; set; }
@@ -26,12 +26,23 @@ namespace Tidewall.Game
             original = pipeline.renderScale;
             pipeline.renderScale = scale = Best;
 #if UNITY_EDITOR
-            Application.targetFrameRate = 120; // measured in the editor: steadier than no limit, and far steadier than 60
+            OnApplicationFocus(Application.isFocused);
 #endif
         }
 
+#if UNITY_EDITOR
+        /// <summary>False keeps the game at full speed behind other windows, for scripted checks.</summary>
+        public static bool RestInBackground = true;
+
+        /// <summary>
+        /// In front, 120 measured steadier than no limit and far steadier than 60. Behind another window the game is paused
+        /// anyway, so let the computer cool down.
+        /// </summary>
+        private void OnApplicationFocus(bool focused) => Application.targetFrameRate = focused || !RestInBackground ? 120 : 5;
+#endif
+
         /// <summary>Beyond this many pixels the extra ones cost more than they show.</summary>
-        private static float Best => Mathf.Clamp(Mathf.Sqrt(Pixels / Mathf.Max(1, Screen.width * Screen.height)), 0.6f, 1);
+        private static float Best => Mathf.Clamp(Mathf.Sqrt(Pixels / Mathf.Max(1, Screen.width * Screen.height)), 0.5f, 1);
 
         private void OnDisable()
         {
@@ -63,7 +74,7 @@ namespace Tidewall.Game
             late = frame > Slow ? late + 1 : 0;
             calm = frame < Fast ? calm + 1 : 0;
             var next = scale;
-            if (late >= 2) next = Mathf.Max(Lowest, scale * Mathf.Clamp(Mathf.Sqrt(Slow / frame) * 0.9f, 0.7f, 0.88f));
+            if (late >= 2) next = Mathf.Max(Best * 0.8f, scale * Mathf.Clamp(Mathf.Sqrt(Slow / frame) * 0.9f, 0.7f, 0.88f));
             else if (!Busy && calm >= 4) next = Mathf.Min(Best, scale + 0.1f);
             if (Mathf.Abs(next - scale) < 0.01f) return;
             late = calm = 0;

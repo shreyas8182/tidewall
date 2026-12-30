@@ -113,3 +113,15 @@ The first Unity version is kept as the git tag `original-v1`. A gameplay video I
 - Overwatch now has a dark panel with a moving sound wave.
 - Checked: 66 of 66 rule tests. In the editor, a scripted fight beat the captain and then blew up the ship. In the web build, a scripted round with real page input showed the turret, heat bar, labels, "Captain first" and Overwatch. That script sprayed without ducking, did 54% damage at 90 health and never reached the TNT, so the captain's health was cut to 70 and Overwatch stopped announcing other boats during the boss. Those last two changes were tested by the rule tests only.
 - Not checked: the new blast order in the web build, real players, and the sounds.
+
+## 29 December 2026: sharper picture, no black specks
+
+- I said the picture was already poor and must not get worse, asked what the black particles were, and said it still lagged. The boss difficulty is fine. Claude Code did this work, outside Rider.
+- Black specks: this was drifting ash. Removed. The speckled grain on walls came from the cheaper shading in the previous change, so the better shading is back. Smoke from fires and blasts is thinner, and the dark splinters in the ship blast are now wood coloured.
+- Sharpness: Unity's Game window was drawing 1470 x 822 and stretching it on a Retina screen. Entering Play now picks 1920 x 1080 and turns on screen sync.
+- Speed: clouds, dirt, puddles and camouflage worked out their random patterns with dozens of sines per pixel. They now read one small texture, and surfaces without camouflage, dirt or water skip that work.
+- The boat, wreck and blast are drawn once, hidden, while the game loads.
+- When another app is in front, the editor drops to 5 pictures a second to spare the computer.
+- Unity crashed once. The fault was in a measuring script outside the project, not in the game. That script is no longer used.
+- Checked: 66 of 66 rule tests. A scripted boss fight in the editor at 1920 x 1080 ran at 60 pictures a second in the typical frame. Earlier runs on the same day had freezes of 0.5 to 2.7 seconds at varying moments. The last run had none that long; its worst was 0.44 seconds. The cause was not found. The computer was short of memory at the time.
+- Not checked: the web build with these changes, and play by a person.
